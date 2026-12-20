@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../data/db_scope.dart';
+import '../ui/theme.dart';
 import '../util/format.dart';
+import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
 import 'product_edit_page.dart';
 import 'scan_page.dart';
@@ -19,6 +21,9 @@ class _ProductListPageState extends State<ProductListPage> {
   late final _categories = _db.watchCategories();
   final _search = TextEditingController();
   String? _categoryId;
+
+  /// 只看需补货（在售且库存为 0 或低于预警线）
+  bool _lowOnly = false;
   late Stream<List<ProductWithStock>> _products = _watch();
 
   Stream<List<ProductWithStock>> _watch() =>
@@ -65,7 +70,7 @@ class _ProductListPageState extends State<ProductListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('产品管理'),
+        title: const Text('商品'),
         actions: [
           IconButton(
             tooltip: '扫码查找',
@@ -75,14 +80,15 @@ class _ProductListPageState extends State<ProductListPage> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'product-list-fab',
         onPressed: () => _openEdit(),
         icon: const Icon(Icons.add),
-        label: const Text('新增产品'),
+        label: const Text('新增商品'),
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: TextField(
               controller: _search,
               decoration: InputDecoration(
@@ -107,23 +113,32 @@ class _ProductListPageState extends State<ProductListPage> {
               final cats = snap.data ?? const <Category>[];
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.fromLTRB(12, 0, 4, 8),
                 child: Row(
                   children: [
-                    for (final (id, name) in [
-                      (null, '全部'),
-                      for (final c in cats) (c.id, c.name),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(name),
-                          selected: _categoryId == id,
-                          onSelected: (_) {
-                            _categoryId = id;
-                            _refilter();
-                          },
-                        ),
+                    FilterPill(
+                      label: '全部',
+                      selected: _categoryId == null && !_lowOnly,
+                      onTap: () {
+                        _categoryId = null;
+                        _lowOnly = false;
+                        _refilter();
+                      },
+                    ),
+                    FilterPill(
+                      label: '需补货',
+                      color: AppColors.danger,
+                      selected: _lowOnly,
+                      onTap: () => setState(() => _lowOnly = !_lowOnly),
+                    ),
+                    for (final c in cats)
+                      FilterPill(
+                        label: c.name,
+                        selected: _categoryId == c.id,
+                        onTap: () {
+                          _categoryId = _categoryId == c.id ? null : c.id;
+                          _refilter();
+                        },
                       ),
                   ],
                 ),
@@ -134,26 +149,35 @@ class _ProductListPageState extends State<ProductListPage> {
             child: StreamBuilder<List<ProductWithStock>>(
               stream: _products,
               builder: (context, snap) {
-                final list = snap.data;
-                if (list == null) {
+                final all = snap.data;
+                if (all == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
+                final list = [
+                  for (final p in all)
+                    if (!_lowOnly || (p.product.active && p.needsRestock)) p,
+                ];
                 if (list.isEmpty) {
-                  return Center(
-                    child: Text(
-                      _search.text.isEmpty && _categoryId == null
-                          ? '还没有产品，点右下角「新增产品」'
-                          : '没有符合条件的产品',
-                    ),
+                  return EmptyHint(
+                    _search.text.isEmpty && _categoryId == null && !_lowOnly
+                        ? '还没有商品，点右下角「新增商品」\n也可以先扫码，扫不到会提示新增'
+                        : _lowOnly
+                        ? '没有需要补货的商品'
+                        : '没有符合条件的商品',
+                    icon: Icons.inventory_2_outlined,
                   );
                 }
                 return ListView.separated(
                   padding: const EdgeInsets.only(bottom: 88),
                   itemCount: list.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, i) => _ProductTile(
-                    item: list[i],
-                    onTap: () => _openEdit(product: list[i].product),
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: AppColors.line),
+                  itemBuilder: (context, i) => Material(
+                    color: AppColors.card,
+                    child: _ProductTile(
+                      item: list[i],
+                      onTap: () => _openEdit(product: list[i].product),
+                    ),
                   ),
                 );
               },
@@ -190,7 +214,7 @@ class _ProductTile extends StatelessWidget {
           Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis)),
           if (!p.active) ...[
             const SizedBox(width: 6),
-            Text('已停用', style: muted),
+            const Pill('已停售', color: AppColors.muted, bg: AppColors.line),
           ],
         ],
       ),
@@ -207,12 +231,19 @@ class _ProductTile extends StatelessWidget {
         children: [
           Text(
             '¥${formatYuan(p.salePrice)}',
-            style: theme.textTheme.titleSmall,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: AppColors.sale,
+              fontFeatures: tabular,
+            ),
           ),
           Text(
             '库存 ${formatQty(item.stockQty, p.cartonQty)}',
             style: muted?.copyWith(
-              color: item.belowWarning ? theme.colorScheme.error : null,
+              color: p.active && item.needsRestock ? AppColors.danger : null,
+              fontWeight: p.active && item.needsRestock
+                  ? FontWeight.w700
+                  : null,
+              fontFeatures: tabular,
             ),
           ),
         ],

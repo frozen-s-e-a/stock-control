@@ -41,4 +41,38 @@ void main() {
     expect(formatWeight(500), '500g');
     expect(formatWeight(2.5), '2.5g');
   });
+
+  test('rmbUpper 金额大写', () {
+    expect(rmbUpper(197880), '壹仟玖佰柒拾捌元捌角整');
+    expect(rmbUpper(100), '壹元整');
+    expect(rmbUpper(0), '零元整');
+    expect(rmbUpper(50), '伍角整');
+    expect(rmbUpper(5), '伍分');
+    expect(rmbUpper(1005), '壹拾元零伍分');
+    expect(rmbUpper(2005), '贰拾元零伍分');
+    expect(rmbUpper(120000), '壹仟贰佰元整');
+    expect(rmbUpper(100100), '壹仟零壹元整');
+    expect(rmbUpper(1000000), '壹万元整');
+    expect(rmbUpper(1010000), '壹万零壹佰元整');
+    expect(rmbUpper(10010000), '壹拾万零壹佰元整');
+    expect(rmbUpper(100000005), '壹佰万元零伍分');
+    expect(rmbUpper(10000000100), '壹亿零壹元整');
+    expect(rmbUpper(1000100000000), '壹佰亿零壹佰万元整');
+    expect(rmbUpper(123456789), '壹佰贰拾叁万肆仟伍佰陆拾柒元捌角玖分');
+    expect(rmbUpper(-1250), '负壹拾贰元伍角整');
+  });
+
+  test('formatYuanGrouped 千分位', () {
+    expect(formatYuanGrouped(197880), '1,978.80');
+    expect(formatYuanGrouped(12), '0.12');
+    expect(formatYuanGrouped(123456789), '1,234,567.89');
+    expect(formatYuanGrouped(-100000), '-1,000.00');
+  });
+
+  test('日期', () {
+    expect(formatMonthDay('2026-12-20'), '12月20日 周日');
+    expect(formatFullDate('2026-12-15'), '2026年12月15日 周二');
+    expect(addDays('2026-12-31', 1), '2027-01-01');
+    expect(firstDayOfMonth('2026-12-20'), '2026-12-01');
+  });
 }

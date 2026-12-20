@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../data/db_scope.dart';
+import '../ui/theme.dart';
 import '../util/format.dart';
+import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
 import 'scan_page.dart';
 
@@ -148,7 +150,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
     const money = TextInputType.numberWithOptions(decimal: true);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isNew ? '新增产品' : '编辑产品'),
+        title: Text(_isNew ? '新增商品' : '编辑商品'),
         actions: [
           TextButton(
             key: const ValueKey('save-top'),
@@ -172,6 +174,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!_isNew) ...[_StockInfo(product: _p!), gap],
               TextFormField(
                 controller: _name,
                 decoration: const InputDecoration(labelText: '产品名称 *'),
@@ -283,6 +286,28 @@ class _ProductEditPageState extends State<ProductEditPage> {
                   ),
                 ],
               ),
+              ListenableBuilder(
+                listenable: Listenable.merge([_purchasePrice, _salePrice]),
+                builder: (context, _) {
+                  final buy = parseYuan(_purchasePrice.text);
+                  final sell = parseYuan(_salePrice.text);
+                  if (buy == null || sell == null || sell == 0) {
+                    return const SizedBox.shrink();
+                  }
+                  final profit = sell - buy;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 4),
+                    child: Text(
+                      '每个毛利 ¥${formatYuan(profit)}'
+                      '（毛利率 ${(profit * 100 / sell).toStringAsFixed(1)}%）',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: profit < 0 ? AppColors.danger : AppColors.ok,
+                      ),
+                    ),
+                  );
+                },
+              ),
               gap,
               TextFormField(
                 controller: _warning,
@@ -323,4 +348,57 @@ class _ProductEditPageState extends State<ProductEditPage> {
       ),
     );
   }
+}
+
+/// 当前库存（只读）：库存由单据自动计算
+class _StockInfo extends StatefulWidget {
+  const _StockInfo({required this.product});
+
+  final Product product;
+
+  @override
+  State<_StockInfo> createState() => _StockInfoState();
+}
+
+class _StockInfoState extends State<_StockInfo> {
+  late final Future<int> _stock = DbScope.of(context)
+      .productStock(widget.product.id);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int>(
+    future: _stock,
+    builder: (context, snap) {
+      final q = snap.data;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.primarySoft,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Text('当前库存 ', style: TextStyle(color: AppColors.primaryInk)),
+            Text(
+              q == null ? '…' : formatQty(q, widget.product.cartonQty),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primaryInk,
+                fontFeatures: tabular,
+              ),
+            ),
+            const Spacer(),
+            const Flexible(
+              flex: 3,
+              child: Text(
+                '由单据自动计算，数量不对请盘点',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

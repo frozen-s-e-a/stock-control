@@ -165,13 +165,30 @@ class DocLines extends Table with BaseColumns {
 
   /// 金额（分）
   IntColumn get amount => integer().withDefault(const Constant(0))();
+
+  /// 成本单价（分）：开单时记下的进价，用于计算毛利
+  IntColumn get costPrice => integer().withDefault(const Constant(0))();
+}
+
+/// 键值设置：店铺信息、上次备份时间等
+@DataClassName('Setting')
+class Settings extends Table {
+  @override
+  String get tableName => 'setting';
+
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {key};
 }
 
 /// 带库存方向的明细视图：signed_qty 为对库存的影响。
 const _stockMoveViewSql = '''
 CREATE VIEW IF NOT EXISTS v_stock_move AS
-SELECT d.doc_date, d.doc_type, d.customer_id, d.supplier_id,
-       l.product_id, l.qty, l.unit_price, l.amount,
+SELECT d.id AS doc_id, d.doc_date, d.doc_type, d.customer_id, d.supplier_id,
+       l.product_id, l.qty, l.unit_price, l.amount, l.cost_price,
        CASE d.doc_type
          WHEN 'purchase'        THEN  l.qty
          WHEN 'sale_return'     THEN  l.qty
@@ -198,6 +215,9 @@ class ProductWithStock {
 
   bool get belowWarning =>
       product.stockWarning != null && stockQty < product.stockWarning!;
+
+  /// 需补货：库存为 0（或负数），或低于预警线
+  bool get needsRestock => stockQty <= 0 || belowWarning;
 }
 
 /// 新单据的一行明细
@@ -206,11 +226,15 @@ class NewDocLine {
     required this.productId,
     required this.qty,
     required this.unitPrice,
+    this.costPrice,
   });
 
   final String productId;
   final int qty;
   final int unitPrice;
+
+  /// 成本单价；不传时销售/盘点取产品当前进价，进货取本次单价
+  final int? costPrice;
 
   int get amount => qty * unitPrice;
 }
@@ -226,14 +250,22 @@ class BusinessException implements Exception {
 }
 
 @DriftDatabase(
-  tables: [Categories, Products, Customers, Suppliers, Docs, DocLines],
+  tables: [
+    Categories,
+    Products,
+    Customers,
+    Suppliers,
+    Docs,
+    DocLines,
+    Settings,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'stock_control'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -249,6 +281,19 @@ class AppDatabase extends _$AppDatabase {
             ),
         ]);
       });
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // v2：设置表、明细成本价（按当时产品进价补齐）
+        await m.createTable(settings);
+        await m.addColumn(docLines, docLines.costPrice);
+        await customStatement(
+          'UPDATE doc_line SET cost_price = COALESCE((SELECT purchase_price '
+          'FROM product WHERE product.id = doc_line.product_id), 0)',
+        );
+        await customStatement('DROP VIEW IF EXISTS v_stock_move');
+        await customStatement(_stockMoveViewSql);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -468,6 +513,13 @@ class AppDatabase extends _$AppDatabase {
   }) {
     if (lines.isEmpty) throw const BusinessException('单据至少要有一行产品');
     return transaction(() async {
+      final ids = lines.map((l) => l.productId).toSet();
+      final costs = {
+        for (final p in await (select(
+          products,
+        )..where((p) => p.id.isIn(ids))).get())
+          p.id: p.purchasePrice,
+      };
       final doc = await into(docs).insertReturning(
         DocsCompanion.insert(
           docNo: await nextDocNo(type, date),
@@ -489,6 +541,12 @@ class AppDatabase extends _$AppDatabase {
               qty: lines[i].qty,
               unitPrice: Value(lines[i].unitPrice),
               amount: Value(lines[i].amount),
+              costPrice: Value(
+                lines[i].costPrice ??
+                    (type == DocType.purchase
+                        ? lines[i].unitPrice
+                        : costs[lines[i].productId] ?? 0),
+              ),
             ),
         ]);
       });

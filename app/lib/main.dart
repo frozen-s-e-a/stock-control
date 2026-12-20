@@ -2,36 +2,57 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/database.dart';
 import 'data/db_scope.dart';
-import 'pages/home_page.dart';
+import 'pages/home_shell.dart';
+import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(StockControlApp(db: AppDatabase()));
+  runApp(StockControlApp(openDb: AppDatabase.new));
 }
 
-class StockControlApp extends StatelessWidget {
-  const StockControlApp({super.key, required this.db});
+class StockControlApp extends StatefulWidget {
+  const StockControlApp({super.key, required this.openDb});
 
-  final AppDatabase db;
+  /// 打开数据库；测试时传入内存数据库
+  final AppDatabase Function() openDb;
+
+  @override
+  State<StockControlApp> createState() => _StockControlAppState();
+}
+
+class _StockControlAppState extends State<StockControlApp> {
+  late AppDatabase _db = widget.openDb();
+  int _generation = 0;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+  Future<void> _reopen(Future<void> Function(AppDatabase old) replace) async {
+    await replace(_db);
+    setState(() {
+      _db = widget.openDb();
+      _generation++;
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _messenger.currentState?.showSnackBar(
+        const SnackBar(content: Text('已从备份恢复数据')),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return DbScope(
-      db: db,
+      db: _db,
+      reopen: _reopen,
       child: MaterialApp(
+        key: ValueKey(_generation),
+        scaffoldMessengerKey: _messenger,
         title: '进销存',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E6B8C)),
-          inputDecorationTheme: const InputDecorationTheme(
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
+        theme: buildTheme(),
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: const HomePage(),
+        home: const HomeShell(),
       ),
     );
   }
