@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # 时间按 ISO 文本存储，便于直接查看数据库和以后同步
+          store_date_time_values_as_text: true
