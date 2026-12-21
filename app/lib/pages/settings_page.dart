@@ -17,7 +17,7 @@ import 'category_page.dart';
 import 'customer_pages.dart';
 import 'import_page.dart';
 
-const appVersion = '0.3.0';
+const appVersion = '0.4.0';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -189,37 +189,47 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 if (_busy) const LinearProgressIndicator(),
                 const GroupLabel('数据备份'),
-                SectionCard(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                  decoration: BoxDecoration(
+                    color: due ? AppColors.warnSoft : AppColors.primarySoft,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(22),
+                      bottom: Radius.circular(6),
+                    ),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Icon(
-                            due ? Icons.warning_amber : Icons.check_circle,
-                            color: due ? AppColors.sale : AppColors.ok,
+                            due ? Icons.warning_amber : Icons.verified_outlined,
+                            color: due ? AppColors.warn : AppColors.primary,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               last == null
                                   ? '还没有备份过'
-                                  : '上次备份：${nowTextOf(last)}',
-                              style: const TextStyle(fontSize: 15),
+                                  : '上次备份 ${nowTextOf(last)}',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: due
+                                    ? AppColors.warn
+                                    : AppColors.primaryInk,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
+                        padding: EdgeInsets.fromLTRB(0, 8, 0, 14),
                         child: Text(
                           '数据只存在这台手机里。卸载应用、换手机或手机丢失都会丢数据，'
-                          '请定期备份并把备份文件存到别处。',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.muted,
-                          ),
+                          '请定期备份，并把备份文件存到手机以外的地方。',
+                          style: TextStyle(fontSize: 14, height: 1.5),
                         ),
                       ),
                       FilledButton.icon(
@@ -229,105 +239,121 @@ class _SettingsPageState extends State<SettingsPage> {
                         icon: const Icon(Icons.backup_outlined),
                         label: const Text('立即备份'),
                       ),
-                      const SizedBox(height: 4),
-                      LabeledRow(label: '从备份文件恢复', onTap: _restore),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 3),
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(22),
+                  ),
+                  child: ListGroup(
+                    children: [
                       LabeledRow(
+                        leading: Icons.settings_backup_restore,
+                        label: '从备份文件恢复',
+                        onTap: _restore,
+                      ),
+                      LabeledRow(
+                        leading: Icons.alarm,
                         label: '备份提醒',
                         value: days == 0 ? '不提醒' : '每 $days 天',
-                        showDivider: false,
                         onTap: () => _remindDays(days),
                       ),
                     ],
                   ),
                 ),
-                const GroupLabel('店铺信息（打印在单据抬头）'),
-                SectionCard(
-                  child: Column(
-                    children: [
-                      LabeledRow(
-                        label: '店名',
-                        value: s[SettingKeys.shopName] ?? '未填写',
-                        onTap: () => _edit(
-                          SettingKeys.shopName,
-                          '店名',
-                          s[SettingKeys.shopName] ?? '',
-                        ),
+                const GroupLabel('店铺信息'),
+                ListGroup(
+                  children: [
+                    LabeledRow(
+                      leading: Icons.storefront_outlined,
+                      label: '店名',
+                      subtitle: '打印在单据抬头',
+                      value: s[SettingKeys.shopName] ?? '未填写',
+                      onTap: () => _edit(
+                        SettingKeys.shopName,
+                        '店名',
+                        s[SettingKeys.shopName] ?? '',
                       ),
-                      LabeledRow(
-                        label: '电话',
-                        value: s[SettingKeys.shopPhone] ?? '未填写',
-                        onTap: () => _edit(
-                          SettingKeys.shopPhone,
-                          '电话',
-                          s[SettingKeys.shopPhone] ?? '',
-                          keyboard: TextInputType.phone,
-                        ),
+                    ),
+                    LabeledRow(
+                      leading: Icons.call_outlined,
+                      label: '电话',
+                      value: s[SettingKeys.shopPhone] ?? '未填写',
+                      onTap: () => _edit(
+                        SettingKeys.shopPhone,
+                        '电话',
+                        s[SettingKeys.shopPhone] ?? '',
+                        keyboard: TextInputType.phone,
                       ),
-                      LabeledRow(
-                        label: '地址',
-                        value: s[SettingKeys.shopAddress] ?? '未填写',
-                        showDivider: false,
-                        onTap: () => _edit(
-                          SettingKeys.shopAddress,
-                          '地址',
-                          s[SettingKeys.shopAddress] ?? '',
-                        ),
+                    ),
+                    LabeledRow(
+                      leading: Icons.place_outlined,
+                      label: '地址',
+                      value: s[SettingKeys.shopAddress] ?? '未填写',
+                      onTap: () => _edit(
+                        SettingKeys.shopAddress,
+                        '地址',
+                        s[SettingKeys.shopAddress] ?? '',
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
                 const GroupLabel('资料'),
-                SectionCard(
-                  child: Column(
-                    children: [
-                      LabeledRow(
-                        label: '商品分类',
-                        onTap: () => _push(const CategoryPage()),
-                      ),
-                      LabeledRow(
-                        label: 'Excel 导入商品',
-                        subtitle: '批量录入或修改商品资料、期初库存',
-                        onTap: () => _push(const ImportProductsPage()),
-                      ),
-                      LabeledRow(
-                        label: '客户',
-                        onTap: () => _push(const CustomerListPage()),
-                      ),
-                      LabeledRow(
-                        label: '供应商',
-                        showDivider: false,
-                        onTap: () => _push(const SupplierListPage()),
-                      ),
-                    ],
-                  ),
+                ListGroup(
+                  children: [
+                    LabeledRow(
+                      leading: Icons.category_outlined,
+                      label: '商品分类',
+                      onTap: () => _push(const CategoryPage()),
+                    ),
+                    LabeledRow(
+                      leading: Icons.upload_file_outlined,
+                      label: 'Excel 导入商品',
+                      subtitle: '批量录入或修改商品资料、期初库存',
+                      onTap: () => _push(const ImportProductsPage()),
+                    ),
+                    LabeledRow(
+                      leading: Icons.people_outline,
+                      label: '客户',
+                      onTap: () => _push(const CustomerListPage()),
+                    ),
+                    LabeledRow(
+                      leading: Icons.local_shipping_outlined,
+                      label: '供应商',
+                      onTap: () => _push(const SupplierListPage()),
+                    ),
+                  ],
                 ),
-                const GroupLabel('提醒'),
-                SectionCard(
-                  child: LabeledRow(
-                    label: '临期提醒',
-                    subtitle: '进货时填了到期日的商品，快到期时在首页提醒',
-                    value: '提前 ${expiryWarnDays(s)} 天',
-                    showDivider: false,
-                    onTap: () => _expiryDays(expiryWarnDays(s)),
-                  ),
-                ),
-                const GroupLabel('打印'),
-                const SectionCard(
-                  child: LabeledRow(
-                    label: '纸张',
-                    value: 'A4 纵向',
-                    subtitle: '打印时可在系统打印界面选择打印机，或另存为 PDF',
-                    showDivider: false,
-                  ),
+                const GroupLabel('提醒与打印'),
+                ListGroup(
+                  children: [
+                    LabeledRow(
+                      leading: Icons.event_outlined,
+                      label: '临期提醒',
+                      subtitle: '填了到期日的商品，快到期时在首页提醒',
+                      value: '提前 ${expiryWarnDays(s)} 天',
+                      onTap: () => _expiryDays(expiryWarnDays(s)),
+                    ),
+                    const LabeledRow(
+                      leading: Icons.print_outlined,
+                      label: '纸张',
+                      value: 'A4 纵向',
+                      subtitle: '打印时选打印机，或另存为 PDF',
+                    ),
+                  ],
                 ),
                 const GroupLabel('关于'),
-                const SectionCard(
-                  child: LabeledRow(
-                    label: '版本',
-                    value: appVersion,
-                    subtitle: '单机版，数据保存在本机，不联网',
-                    showDivider: false,
-                  ),
+                const ListGroup(
+                  children: [
+                    LabeledRow(
+                      leading: Icons.info_outline,
+                      label: '版本',
+                      value: appVersion,
+                      subtitle: '单机版，数据只保存在这台手机，不联网',
+                    ),
+                  ],
                 ),
               ],
             ),

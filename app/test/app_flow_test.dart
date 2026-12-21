@@ -8,6 +8,7 @@ import 'package:stock_control/main.dart';
 import 'package:stock_control/pages/import_page.dart';
 import 'package:stock_control/services/product_import.dart';
 import 'package:stock_control/util/format.dart';
+import 'package:stock_control/widgets/common.dart';
 import 'package:stock_control/widgets/qty_editor.dart';
 
 import 'reports_test.dart' show Sample;
@@ -80,9 +81,9 @@ void main() {
     await settle(tester);
 
     expect(find.text('维生素C'), findsOneWidget);
-    expect(find.text('60粒/瓶 · 120g · 24个/箱'), findsOneWidget);
+    expect(find.text('60粒/瓶，120g，24个/箱'), findsOneWidget);
     expect(find.text('¥29.90'), findsOneWidget);
-    expect(find.text('库存 0个'), findsOneWidget);
+    expect(find.text('缺货'), findsOneWidget);
 
     final saved = await tester.runAsync(
       () => db.findProductByBarcode('6901234567890'),
@@ -165,11 +166,11 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await settle(tester);
 
-    expect(find.text('共 1 种 · 49 个'), findsOneWidget);
+    expect(find.text('1 种，49 个'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('save-doc')));
     await settle(tester);
 
-    expect(find.textContaining('已保存，库存已更新'), findsOneWidget);
+    expect(find.text('已入账'), findsOneWidget);
     expect(find.text('¥485.10'), findsOneWidget);
     expect(await stockOf(tester, s.toothpaste), 3);
     final docs = await tester.runAsync(
@@ -194,7 +195,7 @@ void main() {
 
     final card = find.ancestor(
       of: find.text('洗衣粉'),
-      matching: find.byType(Card),
+      matching: find.byType(GroupItem),
     );
     final fields = find.descendant(of: card, matching: find.byType(TextField));
     await tester.enterText(fields.at(1), '2');
@@ -206,7 +207,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '保存盘点').last);
     await settle(tester);
 
-    expect(find.textContaining('已保存，库存已更新'), findsOneWidget);
+    expect(find.text('已入账'), findsOneWidget);
     expect(await stockOf(tester, s.powder), 2);
   });
 
@@ -237,6 +238,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-settings')));
     await settle(tester);
     expect(find.text('立即备份'), findsOneWidget);
+    await tester.ensureVisible(find.text('客户'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('客户'));
     await settle(tester);
     expect(find.text('张记便利店'), findsOneWidget);

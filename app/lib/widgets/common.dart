@@ -5,7 +5,7 @@ import '../ui/theme.dart';
 
 const tabular = [FontFeature.tabularFigures()];
 
-/// 白色圆角卡片
+/// 白色大圆角容器
 class SectionCard extends StatelessWidget {
   const SectionCard({
     super.key,
@@ -23,6 +23,68 @@ class SectionCard extends StatelessWidget {
   );
 }
 
+/// 分组列表：每一行是独立的白色块，之间留细缝；整组上下两端是大圆角。
+/// （Android 16 设置里的列表样式）
+class ListGroup extends StatelessWidget {
+  const ListGroup({
+    super.key,
+    required this.children,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+  });
+
+  final List<Widget> children;
+
+  /// 每一行的内边距
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = children.length;
+    return Column(
+      children: [
+        for (var i = 0; i < n; i++)
+          GroupItem(index: i, count: n, padding: padding, child: children[i]),
+      ],
+    );
+  }
+}
+
+/// 分组列表里的一行。长列表配合 ListView.builder 用，圆角和间隔与 [ListGroup] 一致：
+/// 首行顶部、末行底部是大圆角，中间是小圆角，行与行之间留 3 像素缝。
+class GroupItem extends StatelessWidget {
+  const GroupItem({
+    super.key,
+    required this.index,
+    required this.count,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+  });
+
+  final int index;
+  final int count;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  static const _outer = Radius.circular(22);
+  static const _inner = Radius.circular(6);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: index == 0 ? 0 : 3),
+      child: Material(
+        color: AppColors.card,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.vertical(
+          top: index == 0 ? _outer : _inner,
+          bottom: index == count - 1 ? _outer : _inner,
+        ),
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
 /// 分组小标题
 class GroupLabel extends StatelessWidget {
   const GroupLabel(this.text, {super.key, this.trailing});
@@ -32,16 +94,16 @@ class GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+    padding: const EdgeInsets.fromLTRB(6, 20, 0, 8),
     child: Row(
       children: [
         Expanded(
           child: Text(
             text,
             style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.muted,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
             ),
           ),
         ),
@@ -51,30 +113,36 @@ class GroupLabel extends StatelessWidget {
   );
 }
 
-/// 单据类型小标记：销 / 进 / 退 / 盘
+/// 单据类型的印章：销 / 进 / 退 / 盘
 class DocBadge extends StatelessWidget {
-  const DocBadge(this.type, {super.key});
+  const DocBadge(this.type, {super.key, this.size = 34});
 
   final DocType type;
+  final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: docSoftColor(type),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(
-      docShort(type),
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: type == DocType.sale || type == DocType.purchaseReturn
-            ? AppColors.sale
-            : AppColors.primaryInk,
+  Widget build(BuildContext context) {
+    final c = docColor(type);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: docSoftColor(type),
+        border: Border.all(color: c, width: 1.6),
+        borderRadius: BorderRadius.circular(size * 0.24),
       ),
-    ),
-  );
+      child: Text(
+        docShort(type),
+        style: TextStyle(
+          fontSize: size * 0.5,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          color: c,
+        ),
+      ),
+    );
+  }
 }
 
 /// 小色块标签
@@ -87,24 +155,24 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
     decoration: BoxDecoration(
       color: bg,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(8),
     ),
     child: Text(
       text,
       style: TextStyle(
         fontSize: 13,
         color: color,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
         fontFeatures: tabular,
       ),
     ),
   );
 }
 
-/// 统计小卡片
+/// 统计数字：小标签 + 大数字（放在 [StatRow] 里）
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
@@ -118,37 +186,55 @@ class StatTile extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: AppColors.muted),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(value, style: numStyle(22, color: color)),
+        ),
+      ],
+    ),
+  );
+}
+
+/// 一排统计数字，放在一个白色块里，中间用竖线隔开
+class StatRow extends StatelessWidget {
+  const StatRow(this.tiles, {super.key});
+
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: AppColors.card,
+      borderRadius: BorderRadius.circular(22),
+      child: Row(
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 12, color: AppColors.muted),
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: color,
-                fontFeatures: tabular,
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0)
+              const SizedBox(
+                height: 36,
+                child: VerticalDivider(width: 1, color: AppColors.line),
               ),
-            ),
-          ),
+            Expanded(child: tiles[i]),
+          ],
         ],
       ),
     ),
   );
 }
 
-/// 可选中的圆角筛选按钮
+/// 可选中的筛选按钮
 class FilterPill extends StatelessWidget {
   const FilterPill({
     super.key,
@@ -162,42 +248,51 @@ class FilterPill extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// 未选中时的文字和边框颜色
+  /// 强调色（如「需补货」用琥珀色）
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: Material(
-      color: selected ? AppColors.primarySoft : AppColors.card,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected
-              ? AppColors.primarySoft
-              : (color?.withValues(alpha: 0.35) ?? AppColors.border),
+  Widget build(BuildContext context) {
+    final accent = color ?? AppColors.primary;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? accent : AppColors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: selected ? accent : AppColors.border),
         ),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              color: selected
-                  ? AppColors.primaryInk
-                  : (color ?? AppColors.text),
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+        child: InkWell(
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          onTap: onTap,
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (selected) ...[
+                  const Icon(Icons.check, size: 16, color: Colors.white),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: selected ? Colors.white : (color ?? AppColors.text),
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 空列表提示
@@ -214,12 +309,25 @@ class EmptyHint extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) Icon(icon, size: 40, color: AppColors.border),
-          if (icon != null) const SizedBox(height: 8),
+          if (icon != null)
+            Container(
+              width: 64,
+              height: 64,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: const BoxDecoration(
+                color: AppColors.primarySoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 30, color: AppColors.primary),
+            ),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.muted, height: 1.5),
+            style: const TextStyle(
+              fontSize: 15,
+              color: AppColors.muted,
+              height: 1.6,
+            ),
           ),
         ],
       ),
@@ -227,7 +335,7 @@ class EmptyHint extends StatelessWidget {
   );
 }
 
-/// 一行「标签 …… 值 ›」，用于设置和表单
+/// 一行「标签 …… 值 ›」，放在 [ListGroup] 里
 class LabeledRow extends StatelessWidget {
   const LabeledRow({
     super.key,
@@ -236,8 +344,8 @@ class LabeledRow extends StatelessWidget {
     this.valueColor,
     this.onTap,
     this.subtitle,
-    this.showDivider = true,
     this.trailing,
+    this.leading,
   });
 
   final String label;
@@ -245,33 +353,35 @@ class LabeledRow extends StatelessWidget {
   final Color? valueColor;
   final String? subtitle;
   final VoidCallback? onTap;
-  final bool showDivider;
   final Widget? trailing;
+  final IconData? leading;
 
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        border: showDivider
-            ? const Border(bottom: BorderSide(color: AppColors.line))
-            : null,
-      ),
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
+          if (leading != null) ...[
+            Icon(leading, size: 22, color: AppColors.primary),
+            const SizedBox(width: 14),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(fontSize: 15)),
+                Text(label, style: const TextStyle(fontSize: 16)),
                 if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.muted,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      subtitle!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ),
               ],
@@ -279,14 +389,17 @@ class LabeledRow extends StatelessWidget {
           ),
           if (value != null)
             Flexible(
-              child: Text(
-                value!,
-                textAlign: TextAlign.right,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: valueColor ?? AppColors.muted,
-                  fontFeatures: tabular,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Text(
+                  value!,
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: valueColor ?? AppColors.muted,
+                    fontFeatures: tabular,
+                  ),
                 ),
               ),
             ),
@@ -296,7 +409,7 @@ class LabeledRow extends StatelessWidget {
               padding: EdgeInsets.only(left: 4),
               child: Icon(
                 Icons.chevron_right,
-                size: 20,
+                size: 22,
                 color: AppColors.muted,
               ),
             ),
@@ -316,11 +429,18 @@ class BottomBar extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: const BoxDecoration(
       color: AppColors.card,
-      border: Border(top: BorderSide(color: Color(0xFFE2E6EA))),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x14000000),
+          blurRadius: 16,
+          offset: Offset(0, -2),
+        ),
+      ],
     ),
     padding: EdgeInsets.fromLTRB(
       16,
-      12,
+      14,
       16,
       12 + MediaQuery.paddingOf(context).bottom,
     ),
@@ -328,18 +448,23 @@ class BottomBar extends StatelessWidget {
   );
 }
 
-ButtonStyle pillButton(Color color, {bool outlined = false}) => outlined
-    ? OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color),
-        minimumSize: const Size.fromHeight(48),
-        shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-      )
-    : FilledButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(48),
-        shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-      );
+/// 大按钮样式：[outlined] 为描边按钮
+ButtonStyle pillButton(Color color, {bool outlined = false}) {
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+  const text = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  return outlined
+      ? OutlinedButton.styleFrom(
+          foregroundColor: color,
+          side: BorderSide(color: color, width: 1.4),
+          minimumSize: const Size.fromHeight(52),
+          shape: shape,
+          textStyle: text,
+        )
+      : FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(52),
+          shape: shape,
+          textStyle: text,
+        );
+}

@@ -246,8 +246,20 @@ class _DocEditPageState extends State<DocEditPage> {
     final inbound = _type == DocType.purchase || _type == DocType.saleReturn;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.card,
-        title: Text(_type.label),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_type.label),
+            Text(
+              _docNo,
+              style: numStyle(
+                13,
+                weight: FontWeight.w500,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -260,50 +272,58 @@ class _DocEditPageState extends State<DocEditPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          SectionCard(
-            child: Column(
-              children: [
-                LabeledRow(
-                  label: '单号',
-                  value: _docNo,
-                  valueColor: AppColors.text,
-                ),
-                LabeledRow(
-                  label: '日期',
-                  value: _date,
-                  valueColor: AppColors.text,
-                  onTap: _pickDate,
-                ),
-                LabeledRow(
-                  label: _isSaleSide ? '客户 *' : '供应商',
-                  value: _isSaleSide
-                      ? (_customer?.name ?? '请选择')
-                      : (_supplier?.name ?? '可不填'),
-                  valueColor: (_isSaleSide ? _customer : _supplier) == null
-                      ? AppColors.muted
-                      : AppColors.text,
-                  onTap: _pickPartner,
-                ),
-                Row(
-                  children: [
-                    const Text('备注', style: TextStyle(fontSize: 15)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _note,
-                        textAlign: TextAlign.right,
-                        decoration: const InputDecoration(
-                          hintText: '选填',
-                          border: InputBorder.none,
-                        ),
+          ListGroup(
+            children: [
+              LabeledRow(
+                leading: Icons.event_outlined,
+                label: '日期',
+                value: _date,
+                valueColor: AppColors.text,
+                onTap: _pickDate,
+              ),
+              LabeledRow(
+                leading: _isSaleSide
+                    ? Icons.storefront_outlined
+                    : Icons.local_shipping_outlined,
+                label: _isSaleSide ? '客户 *' : '供应商',
+                value: _isSaleSide
+                    ? (_customer?.name ?? '请选择')
+                    : (_supplier?.name ?? '可不填'),
+                valueColor: (_isSaleSide ? _customer : _supplier) == null
+                    ? (_isSaleSide ? _color : AppColors.muted)
+                    : AppColors.text,
+                onTap: _pickPartner,
+              ),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.edit_note_outlined,
+                    size: 22,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 14),
+                  const Text('备注', style: TextStyle(fontSize: 16)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _note,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontSize: 16),
+                      decoration: const InputDecoration(
+                        hintText: '选填',
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 18),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           Row(
@@ -350,16 +370,19 @@ class _DocEditPageState extends State<DocEditPage> {
           const SizedBox(height: 10),
           if (_lines.isEmpty)
             const SectionCard(child: EmptyHint('点「选商品」或「扫码」添加商品')),
-          for (final l in _lines) ...[
-            _LineCard(
-              line: l,
-              stock: _stock[l.product.id] ?? 0,
-              outgoing: _config.outgoing,
-              onTap: () => _editLine(l.product),
-              onDelete: () => setState(() => _lines.remove(l)),
+          for (var i = 0; i < _lines.length; i++)
+            GroupItem(
+              index: i,
+              count: _lines.length,
+              padding: EdgeInsets.zero,
+              child: _LineCard(
+                line: _lines[i],
+                stock: _stock[_lines[i].product.id] ?? 0,
+                outgoing: _config.outgoing,
+                onTap: () => _editLine(_lines[i].product),
+                onDelete: () => setState(() => _lines.removeAt(i)),
+              ),
             ),
-            const SizedBox(height: 10),
-          ],
         ],
       ),
       bottomNavigationBar: BottomBar(
@@ -371,31 +394,31 @@ class _DocEditPageState extends State<DocEditPage> {
               children: [
                 Expanded(
                   child: Text(
-                    '共 ${_lines.length} 种 · $_totalQty 个',
+                    '${_lines.length} 种，$_totalQty 个',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       color: AppColors.muted,
                       fontFeatures: tabular,
                     ),
                   ),
                 ),
-                const Text(
-                  '合计 ',
-                  style: TextStyle(fontSize: 14, color: AppColors.muted),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '合计 ',
+                    style: TextStyle(fontSize: 15, color: AppColors.muted),
+                  ),
                 ),
-                Flexible(
-                  flex: 0,
+                Expanded(
+                  flex: 2,
                   child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
                     child: Text(
                       '¥${formatYuanGrouped(_totalAmount)}',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        color: _color,
-                        fontFeatures: tabular,
-                      ),
+                      style: numStyle(32, color: _color),
                     ),
                   ),
                 ),
@@ -449,108 +472,85 @@ class _LineCard extends StatelessWidget {
     final p = line.product;
     final qtyText = formatQty(line.qty, p.cartonQty);
     final short = outgoing && line.qty > stock;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
+    final spec = [
+      if (p.spec != null) p.spec!,
+      if (p.cartonQty > 1) '${p.cartonQty}个/箱',
+    ].join('，');
+    const muted = TextStyle(fontSize: 13, color: AppColors.muted);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
                     ),
-                    Text(
-                      [
-                        if (p.spec != null) p.spec!,
-                        if (p.cartonQty > 1) '${p.cartonQty}个/箱',
-                      ].join(' · '),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: qtyText,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: qtyText.contains('箱')
-                                      ? ' (${line.qty}个) × ¥${formatYuan(line.unitPrice)}'
-                                      : ' × ¥${formatYuan(line.unitPrice)}',
-                                  style: const TextStyle(
-                                    color: AppColors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontFeatures: tabular,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '¥${formatYuanGrouped(line.amount)}',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: tabular,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (line.expiryDate != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
+                  ),
+                  if (spec.isNotEmpty) Text(spec, style: muted),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(qtyText, style: numStyle(17)),
+                      Expanded(
                         child: Text(
-                          '到期 ${line.expiryDate}',
-                          style: const TextStyle(
-                            fontSize: 12,
+                          qtyText.contains('箱')
+                              ? '  ${line.qty}个 × ${formatYuan(line.unitPrice)}'
+                              : '  × ${formatYuan(line.unitPrice)}',
+                          style: numStyle(
+                            14,
+                            weight: FontWeight.w500,
                             color: AppColors.muted,
-                            fontFeatures: tabular,
                           ),
                         ),
                       ),
-                    if (short)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          '库存只有 ${formatQty(stock, p.cartonQty)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.danger,
-                          ),
-                        ),
+                      Text(
+                        '¥${formatYuanGrouped(line.amount)}',
+                        style: numStyle(18),
                       ),
-                  ],
-                ),
+                    ],
+                  ),
+                  if (line.expiryDate != null || short)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (short)
+                            Pill(
+                              '库存只有 ${formatQty(stock, p.cartonQty)}',
+                              color: AppColors.danger,
+                              bg: AppColors.dangerSoft,
+                            ),
+                          if (line.expiryDate != null)
+                            Pill(
+                              '到期 ${line.expiryDate}',
+                              color: AppColors.muted,
+                              bg: AppColors.bg,
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-              IconButton(
-                tooltip: '删除这一行',
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline),
-                color: const Color(0xFF8A949D),
-              ),
-            ],
-          ),
+            ),
+            IconButton(
+              tooltip: '删除这一行',
+              onPressed: onDelete,
+              icon: const Icon(Icons.close, size: 20),
+              color: AppColors.muted,
+            ),
+          ],
         ),
       ),
     );

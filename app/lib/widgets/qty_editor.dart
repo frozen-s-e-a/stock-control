@@ -169,11 +169,11 @@ class _QtyEditorState extends State<QtyEditor> {
       Text(label, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
       const SizedBox(height: 4),
       Container(
-        height: 46,
+        height: 52,
         decoration: BoxDecoration(
           color: AppColors.card,
           border: Border.all(color: AppColors.border),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           children: [
@@ -189,13 +189,12 @@ class _QtyEditorState extends State<QtyEditor> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (_) => setState(() {}),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: tabular,
-                ),
+                style: numStyle(22),
                 decoration: const InputDecoration(
+                  filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -248,7 +247,7 @@ class _QtyEditorState extends State<QtyEditor> {
                   Text(
                     p.name,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 17,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -257,7 +256,7 @@ class _QtyEditorState extends State<QtyEditor> {
                       if (p.spec != null) p.spec!,
                       if (p.weightG != null) formatWeight(p.weightG!),
                       if (_carton > 1) '$_carton个/箱',
-                    ].join(' · '),
+                    ].join('，'),
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.muted,
@@ -269,8 +268,8 @@ class _QtyEditorState extends State<QtyEditor> {
             if (stock != null)
               Pill(
                 '库存 ${formatQty(stock, _carton)}',
-                color: stock > 0 ? AppColors.ok : AppColors.danger,
-                bg: stock > 0 ? AppColors.okSoft : AppColors.dangerSoft,
+                color: stock > 0 ? AppColors.primary : AppColors.danger,
+                bg: stock > 0 ? AppColors.primarySoft : AppColors.dangerSoft,
               ),
           ],
         ),
@@ -300,7 +299,7 @@ class _QtyEditorState extends State<QtyEditor> {
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                 ],
                 onChanged: (_) => setState(() {}),
-                style: const TextStyle(fontSize: 17, fontFeatures: tabular),
+                style: numStyle(19, weight: FontWeight.w500),
                 decoration: InputDecoration(
                   labelText: widget.priceLabel,
                   prefixText: '¥ ',
@@ -326,12 +325,7 @@ class _QtyEditorState extends State<QtyEditor> {
                   FittedBox(
                     child: Text(
                       '¥${formatYuanGrouped(qty * (price ?? 0))}',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: widget.color,
-                        fontFeatures: tabular,
-                      ),
+                      style: numStyle(26, color: widget.color),
                     ),
                   ),
                 ],

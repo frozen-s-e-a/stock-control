@@ -202,9 +202,9 @@ class _ReportRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 12),
     decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: AppColors.line)),
+      border: Border(top: BorderSide(color: AppColors.line)),
     ),
     child: Row(
       children: [
@@ -213,14 +213,24 @@ class _ReportRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 15, color: color)),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  color: color ?? AppColors.text,
+                  height: 1.3,
+                ),
+              ),
               if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.muted,
-                    fontFeatures: tabular,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    subtitle!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                      fontFeatures: tabular,
+                    ),
                   ),
                 ),
             ],
@@ -231,7 +241,11 @@ class _ReportRow extends StatelessWidget {
           child: Text(
             middle,
             textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 14, color: color, fontFeatures: tabular),
+            style: numStyle(
+              16,
+              weight: FontWeight.w500,
+              color: color ?? AppColors.text,
+            ),
           ),
         ),
         Expanded(
@@ -239,22 +253,14 @@ class _ReportRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                right,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: color,
-                  fontFeatures: tabular,
-                ),
-              ),
+              Text(right, style: numStyle(17, color: color ?? AppColors.text)),
               if (rightSub != null)
                 Text(
                   rightSub!,
-                  style: const TextStyle(
-                    fontSize: 12,
+                  style: numStyle(
+                    13,
+                    weight: FontWeight.w500,
                     color: AppColors.ok,
-                    fontFeatures: tabular,
                   ),
                 ),
             ],
@@ -274,9 +280,9 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const s = TextStyle(fontSize: 12, color: AppColors.muted);
+    const s = TextStyle(fontSize: 13, color: AppColors.muted);
     return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 4),
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
       child: Row(
         children: [
           Expanded(flex: 5, child: Text(a, style: s)),
@@ -294,8 +300,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-Widget _stats(List<Widget> tiles) =>
-    Row(children: [for (final t in tiles) Expanded(child: t)]);
+Widget _stats(List<Widget> tiles) => StatRow(tiles);
 
 // ───────────────────────── 结存 ─────────────────────────
 
@@ -401,7 +406,7 @@ class _StockViewState extends State<_StockView>
                     ),
                     FilterPill(
                       label: '需补货',
-                      color: AppColors.danger,
+                      color: AppColors.warn,
                       selected: _lowOnly,
                       onTap: () => _update(() => _lowOnly = !_lowOnly),
                     ),
@@ -451,12 +456,14 @@ class _StockViewState extends State<_StockView>
                             r.product.spec,
                             '进价 ${formatYuan(r.product.purchasePrice)}',
                             if (!r.product.active) '已停售',
-                          ].whereType<String>().join(' · '),
+                          ].whereType<String>().join('，'),
                           middle: formatQty(r.qty, r.product.cartonQty),
                           right: formatYuanGrouped(r.value),
-                          color: r.product.active && r.low
+                          color: !r.product.active || !r.low
+                              ? null
+                              : r.qty <= 0
                               ? AppColors.danger
-                              : null,
+                              : AppColors.warn,
                         ),
                     ],
                   ),
@@ -529,7 +536,7 @@ class _DailySalesViewState extends State<_DailySalesView>
                 },
                 child: Text(
                   _day == todayYmd()
-                      ? '今天 · ${formatMonthDay(_day)}'
+                      ? '今天 ${formatMonthDay(_day)}'
                       : formatFullDate(_day),
                   style: const TextStyle(fontSize: 16),
                 ),
@@ -674,7 +681,6 @@ class _CustomerSummaryViewState extends State<_CustomerSummaryView>
               label: '客户',
               value: c?.name ?? '请选择',
               valueColor: c == null ? AppColors.muted : AppColors.text,
-              showDivider: false,
               onTap: _pickCustomer,
             ),
           ),
@@ -889,7 +895,7 @@ class _PurchaseViewState extends State<_PurchaseView>
                               r.supplierName,
                               if (r.isReturn) '退货',
                               '单价 ${formatYuan(r.unitPrice)}',
-                            ].whereType<String>().join(' · '),
+                            ].whereType<String>().join('，'),
                             middle: formatQty(r.qty, r.product.cartonQty),
                             right: formatYuanGrouped(r.amount),
                             color: r.isReturn ? AppColors.sale : null,
@@ -1029,7 +1035,6 @@ class _RankingViewState extends State<_RankingView>
                   rightSub: _by == RankBy.qty || total == 0
                       ? null
                       : '占 ${(_by.of(rows[i]) * 100 / total).toStringAsFixed(1)}%',
-                  color: i < 3 ? AppColors.sale : null,
                 ),
             ],
           ),
@@ -1076,7 +1081,7 @@ class _RankingViewState extends State<_RankingView>
                 StatTile(
                   label: '压货金额（进价）',
                   value: '¥${formatYuanGrouped(value)}',
-                  color: AppColors.danger,
+                  color: AppColors.warn,
                 ),
               ]),
               SectionCard(
@@ -1087,8 +1092,8 @@ class _RankingViewState extends State<_RankingView>
                       _ReportRow(
                         title: r.product.name,
                         subtitle: r.lastSale == null
-                            ? '从未卖出 · 入库 ${r.idleDays(today)} 天'
-                            : '最后卖出 ${shortDate(r.lastSale!)} · '
+                            ? '从未卖出，入库 ${r.idleDays(today)} 天'
+                            : '最后卖出 ${shortDate(r.lastSale!)}，'
                                   '${r.idleDays(today)} 天没卖',
                         middle: formatQty(r.qty, r.product.cartonQty),
                         right: formatYuanGrouped(r.value),
@@ -1188,7 +1193,7 @@ class _ExpiryViewState extends State<_ExpiryView>
                   StatTile(
                     label: '$warn 天内到期',
                     value: '$near 批',
-                    color: AppColors.sale,
+                    color: AppColors.warn,
                   ),
                 ]),
                 if (rows == null)
@@ -1209,7 +1214,7 @@ class _ExpiryViewState extends State<_ExpiryView>
                           _ReportRow(
                             title: b.product.name,
                             subtitle:
-                                '到期 ${b.expiryDate} · 入库 ${shortDate(b.inDate)}',
+                                '到期 ${b.expiryDate}，入库 ${shortDate(b.inDate)}',
                             middle: formatQty(b.qty, b.product.cartonQty),
                             right: b.daysLeft(today) < 0
                                 ? '过期${-b.daysLeft(today)}天'
@@ -1217,7 +1222,7 @@ class _ExpiryViewState extends State<_ExpiryView>
                             color: b.daysLeft(today) < 0
                                 ? AppColors.danger
                                 : (b.daysLeft(today) <= warn
-                                      ? AppColors.sale
+                                      ? AppColors.warn
                                       : null),
                           ),
                       ],

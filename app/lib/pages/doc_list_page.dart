@@ -71,17 +71,19 @@ class DocTile extends StatelessWidget {
         type == DocType.saleReturn || type == DocType.purchaseReturn;
     final title =
         summary.partnerName ?? (type == DocType.adjust ? '库存盘点' : '散客');
+    final amount = type == DocType.adjust
+        ? (summary.totalQty >= 0
+              ? '盈 ${summary.totalQty}'
+              : '亏 ${-summary.totalQty}')
+        : '${isReturn ? '-' : ''}¥${formatYuanGrouped(d.totalAmount)}';
     return InkWell(
       onTap: () => openDoc(context, d.id),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.line)),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
             DocBadge(type),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,13 +92,16 @@ class DocTile extends StatelessWidget {
                     isReturn ? '$title（${type.label}）' : title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15),
-                  ),
-                  Text(
-                    '${showDate ? '${shortDate(d.docDate)} · ' : ''}'
-                    '${d.docNo} · ${summary.lineCount}种',
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    showDate ? '${shortDate(d.docDate)}  ${d.docNo}' : d.docNo,
+                    style: const TextStyle(
+                      fontSize: 13,
                       color: AppColors.muted,
                       fontFeatures: tabular,
                     ),
@@ -104,18 +109,16 @@ class DocTile extends StatelessWidget {
                 ],
               ),
             ),
-            Text(
-              type == DocType.adjust
-                  ? (summary.totalQty >= 0
-                        ? '盈 ${summary.totalQty}'
-                        : '亏 ${-summary.totalQty}')
-                  : '${isReturn ? '-' : ''}¥${formatYuanGrouped(d.totalAmount)}',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: docColor(type),
-                fontFeatures: tabular,
-              ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(amount, style: numStyle(19, color: docColor(type))),
+                Text(
+                  '${summary.lineCount} 种商品',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
             ),
           ],
         ),
@@ -287,34 +290,22 @@ class _DocGroups extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                label: '净销售额',
-                value: '¥${formatYuanGrouped(sales)}',
-                color: AppColors.sale,
-              ),
-            ),
-            Expanded(
-              child: StatTile(
-                label: '净进货额',
-                value: '¥${formatYuanGrouped(purchase)}',
-                color: AppColors.primaryInk,
-              ),
-            ),
-            Expanded(
-              child: StatTile(label: '单据数', value: '${docs.length}'),
-            ),
-          ],
-        ),
+        StatRow([
+          StatTile(
+            label: '净销售额',
+            value: '¥${formatYuanGrouped(sales)}',
+            color: AppColors.sale,
+          ),
+          StatTile(
+            label: '净进货额',
+            value: '¥${formatYuanGrouped(purchase)}',
+            color: AppColors.primaryInk,
+          ),
+          StatTile(label: '单据', value: '${docs.length} 张'),
+        ]),
         for (final e in groups.entries) ...[
           GroupLabel(formatMonthDay(e.key)),
-          SectionCard(
-            child: Column(
-              children: [for (final d in e.value) DocTile(summary: d)],
-            ),
-          ),
+          ListGroup(children: [for (final d in e.value) DocTile(summary: d)]),
         ],
       ],
     );

@@ -111,7 +111,6 @@ class _DocDetailPageState extends State<DocDetailPage> {
         };
         return Scaffold(
           appBar: AppBar(
-            backgroundColor: AppColors.card,
             title: Text('${type.label}详情'),
             actions: [
               PopupMenuButton<String>(
@@ -142,65 +141,35 @@ class _DocDetailPageState extends State<DocDetailPage> {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              if (widget.justSaved)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.okSoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check, color: AppColors.ok, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        '已保存，库存已更新 · ${_savedAt.format(context)}',
-                        style: const TextStyle(color: AppColors.ok),
-                      ),
-                    ],
-                  ),
-                ),
-              SectionCard(
-                padding: const EdgeInsets.all(16),
-                child: Wrap(
-                  runSpacing: 12,
-                  children: [
-                    _Field('单号', d.doc.docNo),
-                    _Field('日期', d.doc.docDate),
-                    if (d.customer != null) _Field('客户', d.customer!.name),
-                    if (d.supplier != null) _Field('供应商', d.supplier!.name),
-                    _Field('备注', d.doc.note ?? '—'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              SectionCard(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-                child: _LinesTable(detail: d),
+              _Receipt(
+                detail: d,
+                stamp: widget.justSaved
+                    ? _SavedStamp(time: _savedAt.format(context))
+                    : null,
               ),
               if (returnType != null) ...[
-                const SizedBox(height: 12),
-                SectionCard(
-                  child: Column(
-                    children: [
-                      LabeledRow(label: '复制为新单', onTap: () => _copy(d)),
-                      LabeledRow(
-                        label: '开${returnType.label}',
-                        onTap: () => _copy(d, asType: returnType),
-                      ),
-                      LabeledRow(
-                        label: '作废此单（库存恢复）',
-                        showDivider: false,
-                        onTap: () => _void(d),
-                      ),
-                    ],
-                  ),
+                const SizedBox(height: 14),
+                ListGroup(
+                  children: [
+                    LabeledRow(
+                      leading: Icons.copy_all_outlined,
+                      label: '复制为新单',
+                      onTap: () => _copy(d),
+                    ),
+                    LabeledRow(
+                      leading: Icons.assignment_return_outlined,
+                      label: '开${returnType.label}',
+                      onTap: () => _copy(d, asType: returnType),
+                    ),
+                    LabeledRow(
+                      leading: Icons.block,
+                      label: '作废此单',
+                      subtitle: '作废后不计入库存和报表',
+                      onTap: () => _void(d),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -244,29 +213,217 @@ class _DocDetailPageState extends State<DocDetailPage> {
   }
 }
 
-class _Field extends StatelessWidget {
-  const _Field(this.label, this.value);
+/// 单据像一张送货单：抬头、虚线、明细、合计
+class _Receipt extends StatelessWidget {
+  const _Receipt({required this.detail, this.stamp});
 
-  final String label;
-  final String value;
+  final DocDetail detail;
+  final Widget? stamp;
 
   @override
-  Widget build(BuildContext context) => FractionallySizedBox(
-    widthFactor: 0.5,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final d = detail.doc;
+    final type = d.docType;
+    final partner = detail.customer?.name ?? detail.supplier?.name;
+    final partnerLabel = detail.customer != null ? '客户' : '供应商';
+    Widget field(String label, String value) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 16, fontFeatures: tabular),
+          ),
+        ],
+      ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        Material(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(28),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    DocBadge(type, size: 46),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            type.label,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            d.docNo,
+                            style: numStyle(
+                              15,
+                              weight: FontWeight.w500,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    field('日期', d.docDate),
+                    if (partner != null) field(partnerLabel, partner),
+                  ],
+                ),
+                if (d.note != null) ...[
+                  const SizedBox(height: 12),
+                  Row(children: [field('备注', d.note!)]),
+                ],
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: _DashedLine(),
+                ),
+                _LinesTable(detail: detail),
+              ],
+            ),
+          ),
         ),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 15, fontFeatures: tabular),
-        ),
+        if (stamp != null) Positioned(top: 8, right: 14, child: stamp!),
       ],
-    ),
+    );
+  }
+}
+
+/// 送货单撕边一样的虚线
+class _DashedLine extends StatelessWidget {
+  const _DashedLine();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 1.4,
+    width: double.infinity,
+    child: CustomPaint(painter: _DashPainter()),
   );
+}
+
+class _DashPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = AppColors.border
+      ..strokeWidth = size.height;
+    for (double x = 0; x < size.width; x += 9) {
+      canvas.drawLine(Offset(x, 0), Offset(x + 5, 0), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter oldDelegate) => false;
+}
+
+/// 刚保存的单据盖一个红章「已入账」
+class _SavedStamp extends StatefulWidget {
+  const _SavedStamp({required this.time});
+
+  final String time;
+
+  @override
+  State<_SavedStamp> createState() => _SavedStampState();
+}
+
+class _SavedStampState extends State<_SavedStamp>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.value = 1;
+    } else if (!_c.isAnimating && _c.value == 0) {
+      _c.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const red = AppColors.sale;
+    final stamp = Transform.rotate(
+      angle: -0.24,
+      child: Container(
+        width: 104,
+        height: 104,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: red.withValues(alpha: 0.85), width: 3),
+        ),
+        child: Container(
+          width: 90,
+          height: 90,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: red.withValues(alpha: 0.6)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '已入账',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1,
+                  color: red.withValues(alpha: 0.88),
+                ),
+              ),
+              Text(
+                widget.time,
+                style: numStyle(13, color: red.withValues(alpha: 0.8)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      label: '已保存，库存已更新',
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) {
+          final t = Curves.easeOutBack.transform(_c.value);
+          return Opacity(
+            opacity: _c.value.clamp(0, 1),
+            child: Transform.scale(scale: 1.8 - 0.8 * t, child: child),
+          );
+        },
+        child: stamp,
+      ),
+    );
+  }
 }
 
 class _LinesTable extends StatelessWidget {
@@ -277,9 +434,10 @@ class _LinesTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final adjust = detail.doc.docType == DocType.adjust;
-    const head = TextStyle(fontSize: 12, color: AppColors.muted);
-    const body = TextStyle(fontSize: 14, fontFeatures: tabular);
+    const head = TextStyle(fontSize: 13, color: AppColors.muted);
+    const body = TextStyle(fontSize: 15, fontFeatures: tabular);
     const sub = TextStyle(fontSize: 12, color: AppColors.muted);
+    final numb = numStyle(16, weight: FontWeight.w500);
     const bold = TextStyle(
       fontSize: 14,
       fontWeight: FontWeight.w700,
@@ -295,7 +453,7 @@ class _LinesTable extends StatelessWidget {
     const line = BoxDecoration(
       border: Border(bottom: BorderSide(color: AppColors.line)),
     );
-    return Table(
+    final table = Table(
       columnWidths: const {
         0: FlexColumnWidth(40),
         1: FlexColumnWidth(20),
@@ -345,7 +503,7 @@ class _LinesTable extends StatelessWidget {
                         children: [
                           Text(
                             formatQty(l.line.qty, l.product.cartonQty),
-                            style: body,
+                            style: numb,
                           ),
                           if (formatQty(
                             l.line.qty,
@@ -355,33 +513,42 @@ class _LinesTable extends StatelessWidget {
                         ],
                       ),
               ),
-              cell(Text(formatYuan(l.line.unitPrice), style: body)),
-              cell(Text(formatYuanGrouped(l.line.amount), style: body)),
+              cell(Text(formatYuan(l.line.unitPrice), style: numb)),
+              cell(Text(formatYuanGrouped(l.line.amount), style: numb)),
             ],
           ),
-        TableRow(
-          children: [
-            cell(const Text('合计', style: bold), right: false),
-            cell(
+      ],
+    );
+    return Column(
+      children: [
+        table,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('合计', style: bold.copyWith(fontSize: 16)),
+              const SizedBox(width: 10),
               Text(
-                adjust ? '${detail.totalQty}' : '${detail.totalQty}个',
-                style: bold,
+                adjust ? '${detail.totalQty}' : '${detail.totalQty} 个',
+                style: numStyle(
+                  16,
+                  weight: FontWeight.w500,
+                  color: AppColors.muted,
+                ),
               ),
-            ),
-            const SizedBox.shrink(),
-            cell(
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '¥${formatYuanGrouped(detail.doc.totalAmount)}',
-                  style: bold.copyWith(
-                    fontSize: 16,
-                    color: docColor(detail.doc.docType),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '¥${formatYuanGrouped(detail.doc.totalAmount)}',
+                    style: numStyle(28, color: docColor(detail.doc.docType)),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -404,36 +571,35 @@ class _ActionButton extends StatelessWidget {
   final bool filled;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: filled ? color : AppColors.card,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: filled
-          ? BorderSide.none
-          : const BorderSide(color: AppColors.border),
-    ),
-    child: InkWell(
-      customBorder: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-      ),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 22, color: filled ? Colors.white : color),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                color: filled ? Colors.white : AppColors.text,
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+    );
+    return Material(
+      color: filled ? color : AppColors.bg,
+      shape: shape,
+      child: InkWell(
+        customBorder: shape,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 24, color: filled ? Colors.white : color),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: filled ? Colors.white : AppColors.text,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
