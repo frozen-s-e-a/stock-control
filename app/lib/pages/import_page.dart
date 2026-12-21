@@ -182,23 +182,31 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
             ),
             if (plan != null) ...[
               GroupLabel(_fileName ?? '导入预览'),
-              StatRow([
-                StatTile(
-                  label: '新增',
-                  value: '${plan.count(ImportAction.add)} 种',
-                  color: AppColors.ok,
-                ),
-                StatTile(
-                  label: '已有（更新）',
-                  value: '${plan.count(ImportAction.update)} 种',
-                  color: AppColors.primaryInk,
-                ),
-                StatTile(
-                  label: '有问题',
-                  value: '${plan.count(ImportAction.error)} 行',
-                  color: AppColors.danger,
-                ),
-              ]),
+              Row(
+                children: [
+                  Expanded(
+                    child: StatTile(
+                      label: '新增',
+                      value: '${plan.count(ImportAction.add)} 种',
+                      color: AppColors.ok,
+                    ),
+                  ),
+                  Expanded(
+                    child: StatTile(
+                      label: '已有（更新）',
+                      value: '${plan.count(ImportAction.update)} 种',
+                      color: AppColors.primaryInk,
+                    ),
+                  ),
+                  Expanded(
+                    child: StatTile(
+                      label: '有问题',
+                      value: '${plan.count(ImportAction.error)} 行',
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ],
+              ),
               if (plan.count(ImportAction.update) > 0)
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -216,8 +224,12 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
                     style: TextStyle(fontSize: 13, color: AppColors.muted),
                   ),
                 ),
-              ListGroup(
-                children: [for (final item in plan.items) _ItemRow(item: item)],
+              SectionCard(
+                child: Column(
+                  children: [
+                    for (final item in plan.items) _ItemRow(item: item),
+                  ],
+                ),
               ),
             ],
           ],
@@ -263,9 +275,12 @@ class _ItemRow extends StatelessWidget {
             ? '库存 ${formatQty(item.targetStock!, item.carton)}'
             : '库存 ${formatQty(item.currentStock, item.carton)} → '
                   '${formatQty(item.targetStock!, item.carton)}',
-    ].join('，');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    ].join(' · ');
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -273,18 +288,14 @@ class _ItemRow extends StatelessWidget {
             width: 36,
             child: Text(
               '${r.rowNo}',
-              style: numStyle(
-                14,
-                weight: FontWeight.w500,
-                color: AppColors.muted,
-              ),
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
             ),
           ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(r.name ?? '（没有名称）', style: const TextStyle(fontSize: 16)),
+                Text(r.name ?? '（没有名称）', style: const TextStyle(fontSize: 15)),
                 if (details.isNotEmpty)
                   Text(
                     details,

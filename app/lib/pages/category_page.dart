@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../data/db_scope.dart';
-import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
 
 class CategoryPage extends StatefulWidget {
@@ -59,30 +58,23 @@ class _CategoryPageState extends State<CategoryPage> {
               return const Center(child: CircularProgressIndicator());
             }
             if (list.isEmpty) {
-              return const EmptyHint(
-                '还没有分类，点右下角新增',
-                icon: Icons.folder_outlined,
-              );
+              return const Center(child: Text('还没有分类，点右下角新增'));
             }
             final counts = countSnap.data ?? const {};
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+            return ListView.separated(
+              padding: const EdgeInsets.only(bottom: 88),
               itemCount: list.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final c = list[i];
-                return GroupItem(
-                  index: i,
-                  count: list.length,
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    title: Text(c.name),
-                    subtitle: Text('${counts[c.id] ?? 0} 个产品'),
-                    onTap: () => _rename(c),
-                    trailing: IconButton(
-                      tooltip: '删除',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => _delete(c),
-                    ),
+                return ListTile(
+                  title: Text(c.name),
+                  subtitle: Text('${counts[c.id] ?? 0} 个产品'),
+                  onTap: () => _rename(c),
+                  trailing: IconButton(
+                    tooltip: '删除',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _delete(c),
                   ),
                 );
               },

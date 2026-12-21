@@ -225,13 +225,13 @@ class _PickProductSheetState extends State<_PickProductSheet> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+          padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
           child: Row(
             children: [
               const Expanded(
                 child: Text(
                   '选择商品',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
               TextButton(
@@ -253,13 +253,9 @@ class _PickProductSheetState extends State<_PickProductSheet> {
                     hintText: '名称 / 条形码 / 规格',
                     prefixIcon: const Icon(Icons.search),
                     filled: true,
-                    fillColor: AppColors.bg,
+                    fillColor: const Color(0xFFF1F4F6),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(24),
                       borderSide: BorderSide.none,
                     ),
                   ),
@@ -269,12 +265,6 @@ class _PickProductSheetState extends State<_PickProductSheet> {
               IconButton.filled(
                 tooltip: '扫码',
                 onPressed: _scan,
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(52, 52),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
                 icon: const Icon(Icons.qr_code_scanner),
               ),
             ],
@@ -331,11 +321,11 @@ class _PickProductSheetState extends State<_PickProductSheet> {
                         horizontal: 12,
                         vertical: 4,
                       ),
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.bg,
-                        border: Border.all(color: cfg.color, width: 2),
-                        borderRadius: BorderRadius.circular(22),
+                        color: cfg.color.withValues(alpha: 0.05),
+                        border: Border.all(color: cfg.color, width: 1.5),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: QtyEditor(
                         key: ValueKey(p.id),
@@ -371,7 +361,7 @@ class _PickProductSheetState extends State<_PickProductSheet> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
-                        vertical: 14,
+                        vertical: 12,
                       ),
                       decoration: const BoxDecoration(
                         border: Border(
@@ -392,9 +382,9 @@ class _PickProductSheetState extends State<_PickProductSheet> {
                                   [
                                     if (p.spec != null) p.spec!,
                                     if (p.cartonQty > 1) '${p.cartonQty}个/箱',
-                                  ].join('，'),
+                                  ].join(' · '),
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12,
                                     color: AppColors.muted,
                                   ),
                                 ),
@@ -413,15 +403,17 @@ class _PickProductSheetState extends State<_PickProductSheet> {
                               else
                                 Text(
                                   '¥${formatYuan(cfg.defaultPrice(p))}',
-                                  style: numStyle(17, color: AppColors.text),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontFeatures: tabular,
+                                  ),
                                 ),
-                              const SizedBox(height: 2),
                               Text(
                                 stock <= 0
                                     ? '缺货'
                                     : '库存 ${formatQty(stock, p.cartonQty)}',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 12,
                                   color: stock <= 0
                                       ? AppColors.danger
                                       : AppColors.muted,

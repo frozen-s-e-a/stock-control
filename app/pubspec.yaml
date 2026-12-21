@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.4.0+4
+version: 0.3.0+3
 
 environment:
   sdk: ^3.14.3
@@ -77,14 +77,6 @@ flutter:
     - assets/fonts/DroidSansFallbackFull.ttf
     - assets/fonts/Roboto-Regular.ttf
     - assets/fonts/Roboto-Bold.ttf
-  # 金额、数量用的数字字体（SIL OFL 1.1）
-  fonts:
-    - family: PlexCond
-      fonts:
-        - asset: assets/fonts/IBMPlexSansCondensed-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/IBMPlexSansCondensed-SemiBold.ttf
-          weight: 600
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

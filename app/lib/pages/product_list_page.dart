@@ -103,7 +103,7 @@ class _ProductListPageState extends State<ProductListPage> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: TextField(
               controller: _search,
               decoration: InputDecoration(
@@ -128,7 +128,7 @@ class _ProductListPageState extends State<ProductListPage> {
               final cats = snap.data ?? const <Category>[];
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+                padding: const EdgeInsets.fromLTRB(12, 0, 4, 8),
                 child: Row(
                   children: [
                     FilterPill(
@@ -142,7 +142,7 @@ class _ProductListPageState extends State<ProductListPage> {
                     ),
                     FilterPill(
                       label: '需补货',
-                      color: AppColors.warn,
+                      color: AppColors.danger,
                       selected: _lowOnly,
                       onTap: () => setState(() => _lowOnly = !_lowOnly),
                     ),
@@ -182,13 +182,13 @@ class _ProductListPageState extends State<ProductListPage> {
                     icon: Icons.inventory_2_outlined,
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                return ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 88),
                   itemCount: list.length,
-                  itemBuilder: (context, i) => GroupItem(
-                    index: i,
-                    count: list.length,
-                    padding: EdgeInsets.zero,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: AppColors.line),
+                  itemBuilder: (context, i) => Material(
+                    color: AppColors.card,
                     child: _ProductTile(
                       item: list[i],
                       onTap: () => _openEdit(product: list[i].product),
@@ -213,85 +213,55 @@ class _ProductTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = item.product;
+    final theme = Theme.of(context);
     final details = [
       if (p.spec != null && p.spec!.isNotEmpty) p.spec!,
       if (p.weightG != null) formatWeight(p.weightG!),
       if (p.cartonQty > 1) '${p.cartonQty}个/箱',
-    ].join('，');
-    final low = p.active && item.needsRestock;
-    final out = p.active && item.stockQty <= 0;
-    const muted = TextStyle(fontSize: 13, color: AppColors.muted, height: 1.3);
-    return InkWell(
+    ].join(' · ');
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return ListTile(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          p.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                            color: p.active ? AppColors.text : AppColors.muted,
-                          ),
-                        ),
-                      ),
-                      if (!p.active) ...[
-                        const SizedBox(width: 6),
-                        const Pill(
-                          '已停售',
-                          color: AppColors.muted,
-                          bg: AppColors.line,
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (details.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(details, style: muted),
-                  ],
-                  if (p.barcode != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      p.barcode!,
-                      style: muted.copyWith(fontFeatures: tabular),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '¥${formatYuan(p.salePrice)}',
-                  style: numStyle(18, color: AppColors.text),
-                ),
-                const SizedBox(height: 5),
-                if (low)
-                  Pill(
-                    out ? '缺货' : '剩 ${formatQty(item.stockQty, p.cartonQty)}',
-                    color: out ? AppColors.danger : AppColors.warn,
-                    bg: out ? AppColors.dangerSoft : AppColors.warnSoft,
-                  )
-                else
-                  Text(
-                    '库存 ${formatQty(item.stockQty, p.cartonQty)}',
-                    style: muted.copyWith(fontFeatures: tabular),
-                  ),
-              ],
-            ),
+      title: Row(
+        children: [
+          Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis)),
+          if (!p.active) ...[
+            const SizedBox(width: 6),
+            const Pill('已停售', color: AppColors.muted, bg: AppColors.line),
           ],
-        ),
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (details.isNotEmpty) Text(details),
+          if (p.barcode != null) Text('条码 ${p.barcode}', style: muted),
+        ],
+      ),
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            '¥${formatYuan(p.salePrice)}',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: AppColors.sale,
+              fontFeatures: tabular,
+            ),
+          ),
+          Text(
+            '库存 ${formatQty(item.stockQty, p.cartonQty)}',
+            style: muted?.copyWith(
+              color: p.active && item.needsRestock ? AppColors.danger : null,
+              fontWeight: p.active && item.needsRestock
+                  ? FontWeight.w700
+                  : null,
+              fontFeatures: tabular,
+            ),
+          ),
+        ],
       ),
     );
   }

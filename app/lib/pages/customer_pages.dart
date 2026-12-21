@@ -61,6 +61,12 @@ class _CustomerListPageState extends State<CustomerListPage> {
               decoration: InputDecoration(
                 hintText: '搜索客户名称 / 电话',
                 prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: AppColors.card,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: const BorderSide(color: Color(0xFFE2E6EA)),
+                ),
               ),
             ),
           ),
@@ -84,31 +90,34 @@ class _CustomerListPageState extends State<CustomerListPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                       child: Text(
-                        '${list.length} 位客户，按本月金额排序',
+                        '共 ${list.length} 位 · 按本月金额排序',
                         style: const TextStyle(
                           fontSize: 13,
                           color: AppColors.muted,
                         ),
                       ),
                     ),
-                    ListGroup(
-                      padding: EdgeInsets.zero,
-                      children: [
-                        for (var i = 0; i < list.length; i++)
-                          _CustomerTile(
-                            item: list[i],
-                            onTap: () => widget.pick
-                                ? Navigator.pop(context, list[i].customer)
-                                : Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => CustomerReportPage(
-                                        customer: list[i].customer,
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < list.length; i++)
+                            _CustomerTile(
+                              item: list[i],
+                              last: i == list.length - 1,
+                              onTap: () => widget.pick
+                                  ? Navigator.pop(context, list[i].customer)
+                                  : Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => CustomerReportPage(
+                                          customer: list[i].customer,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                            onEdit: () => _edit(list[i].customer),
-                          ),
-                      ],
+                              onEdit: () => _edit(list[i].customer),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 );
@@ -124,42 +133,48 @@ class _CustomerListPageState extends State<CustomerListPage> {
 class _CustomerTile extends StatelessWidget {
   const _CustomerTile({
     required this.item,
+    required this.last,
     required this.onTap,
     required this.onEdit,
   });
 
   final CustomerWithStats item;
+  final bool last;
   final VoidCallback onTap;
   final VoidCallback onEdit;
+
+  static const _palette = [
+    (AppColors.saleSoft, AppColors.sale),
+    (AppColors.primarySoft, AppColors.primaryInk),
+    (AppColors.okSoft, AppColors.ok),
+    (Color(0xFFEEF1F3), Color(0xFF3A4550)),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final c = item.customer;
+    final (bg, fg) = _palette[c.name.hashCode.abs() % _palette.length];
     return InkWell(
       onTap: onTap,
       onLongPress: onEdit,
-      child: Padding(
+      child: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+        decoration: BoxDecoration(
+          border: last
+              ? null
+              : const Border(bottom: BorderSide(color: AppColors.line)),
+        ),
         child: Row(
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: bg,
               child: Text(
                 c.name.characters.first,
-                style: const TextStyle(
-                  fontSize: 18,
-                  color: AppColors.primaryInk,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: TextStyle(color: fg, fontWeight: FontWeight.w700),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,13 +186,12 @@ class _CustomerTile extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     item.lastDate == null
                         ? (c.phone ?? '还没有单据')
-                        : '本月 ${item.monthDocs} 单，最近 ${shortDate(item.lastDate!)}',
+                        : '本月 ${item.monthDocs} 单 · 最近 ${shortDate(item.lastDate!)}',
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       color: AppColors.muted,
                     ),
                   ),
@@ -186,9 +200,11 @@ class _CustomerTile extends StatelessWidget {
             ),
             Text(
               '¥${formatYuanGrouped(item.monthAmount)}',
-              style: numStyle(
-                17,
-                color: item.monthAmount == 0 ? AppColors.muted : AppColors.text,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                fontFeatures: tabular,
+                color: item.monthAmount == 0 ? AppColors.muted : null,
               ),
             ),
             IconButton(
@@ -408,27 +424,25 @@ class SupplierListPage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
             children: [
-              ListGroup(
-                padding: EdgeInsets.zero,
-                children: [
-                  for (final s in list)
-                    ListTile(
-                      leading: const Icon(
-                        Icons.local_shipping_outlined,
-                        color: AppColors.primary,
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (final s in list)
+                      ListTile(
+                        title: Text(s.name),
+                        subtitle: s.phone == null ? null : Text(s.phone!),
+                        trailing: IconButton(
+                          tooltip: '编辑供应商',
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          onPressed: () => _edit(context, s),
+                        ),
+                        onTap: pick
+                            ? () => Navigator.pop(context, s)
+                            : () => _edit(context, s),
                       ),
-                      title: Text(s.name),
-                      subtitle: s.phone == null ? null : Text(s.phone!),
-                      trailing: IconButton(
-                        tooltip: '编辑供应商',
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        onPressed: () => _edit(context, s),
-                      ),
-                      onTap: pick
-                          ? () => Navigator.pop(context, s)
-                          : () => _edit(context, s),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           );

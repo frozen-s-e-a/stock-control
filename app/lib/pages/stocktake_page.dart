@@ -240,7 +240,7 @@ class _StocktakePageState extends State<StocktakePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text('盘点 ${formatMonthDay(todayYmd())}'),
+          title: Text('盘点 · ${formatMonthDay(todayYmd())}'),
           actions: [
             TextButton(onPressed: _addCategory, child: const Text('按分类列出')),
           ],
@@ -286,23 +286,24 @@ class _StocktakePageState extends State<StocktakePage> {
                     )
                   else ...[
                     GroupLabel('已列出 ${_entries.length} 种'),
-                    for (var i = 0; i < _entries.length; i++)
-                      GroupItem(
-                        index: i,
-                        count: _entries.length,
-                        padding: const EdgeInsets.fromLTRB(16, 10, 8, 14),
-                        child: _EntryCard(
-                          entry: _entries[i],
-                          onChanged: () => setState(() {}),
-                          onRemove: () => setState(() {
-                            _entries.removeAt(i).dispose();
-                          }),
-                        ),
+                    for (final e in _entries)
+                      _EntryCard(
+                        entry: e,
+                        onChanged: () => setState(() {}),
+                        onRemove: () => setState(() {
+                          _entries.remove(e);
+                          e.dispose();
+                        }),
                       ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     TextField(
                       controller: _note,
-                      decoration: const InputDecoration(labelText: '备注（可不填）'),
+                      decoration: const InputDecoration(
+                        labelText: '备注（可不填）',
+                        filled: true,
+                        fillColor: AppColors.card,
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ],
                 ],
@@ -319,7 +320,7 @@ class _StocktakePageState extends State<StocktakePage> {
                         text: '盘盈 $gain',
                         style: const TextStyle(color: AppColors.primaryInk),
                       ),
-                      const TextSpan(text: '，'),
+                      const TextSpan(text: ' · '),
                       TextSpan(
                         text: '盘亏 $loss',
                         style: const TextStyle(color: AppColors.danger),
@@ -370,15 +371,14 @@ class _EntryCard extends StatelessWidget {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               textAlign: TextAlign.center,
               onChanged: (_) => onChanged(),
-              style: numStyle(18),
+              style: const TextStyle(fontSize: 16, fontFeatures: tabular),
               decoration: const InputDecoration(
                 isDense: true,
                 hintText: '0',
-                filled: true,
-                fillColor: AppColors.bg,
+                border: OutlineInputBorder(),
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: 4,
-                  vertical: 12,
+                  vertical: 10,
                 ),
               ),
             ),
@@ -394,64 +394,69 @@ class _EntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = entry.product;
     final diff = entry.diff;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                p.spec == null ? p.name : '${p.name}  ${p.spec}',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: '移除',
-              visualDensity: VisualDensity.compact,
-              onPressed: onRemove,
-              icon: const Icon(Icons.close, size: 18),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '账面 ${formatQty(entry.system, p.cartonQty)}',
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontFeatures: tabular,
-                ),
-              ),
-            ),
-            const Text('实盘 '),
-            if (entry.carton > 1) ...[
-              _field(entry.boxes, '箱', focus: entry.focus),
-            ],
-            _field(
-              entry.pieces,
-              '个',
-              focus: entry.carton > 1 ? null : entry.focus,
-            ),
-          ],
-        ),
-        if (diff != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: diff == 0
-                ? const Pill('相符', color: AppColors.ok, bg: AppColors.okSoft)
-                : Pill(
-                    diff > 0
-                        ? '盘盈 +$diff 个，¥${formatYuan(diff * p.purchasePrice)}'
-                        : '盘亏 $diff 个，-¥${formatYuan(-diff * p.purchasePrice)}',
-                    color: diff > 0 ? AppColors.primaryInk : AppColors.danger,
-                    bg: diff > 0 ? AppColors.primarySoft : AppColors.dangerSoft,
+    return SectionCard(
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  p.spec == null ? p.name : '${p.name}  ${p.spec}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
                   ),
+                ),
+              ),
+              IconButton(
+                tooltip: '移除',
+                visualDensity: VisualDensity.compact,
+                onPressed: onRemove,
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ],
           ),
-      ],
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '账面 ${formatQty(entry.system, p.cartonQty)}',
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontFeatures: tabular,
+                  ),
+                ),
+              ),
+              const Text('实盘 '),
+              if (entry.carton > 1) ...[
+                _field(entry.boxes, '箱', focus: entry.focus),
+              ],
+              _field(
+                entry.pieces,
+                '个',
+                focus: entry.carton > 1 ? null : entry.focus,
+              ),
+            ],
+          ),
+          if (diff != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: diff == 0
+                  ? const Pill('相符', color: AppColors.ok, bg: AppColors.okSoft)
+                  : Pill(
+                      diff > 0
+                          ? '盘盈 +$diff 个 · ¥${formatYuan(diff * p.purchasePrice)}'
+                          : '盘亏 $diff 个 · -¥${formatYuan(-diff * p.purchasePrice)}',
+                      color: diff > 0 ? AppColors.primaryInk : AppColors.danger,
+                      bg: diff > 0
+                          ? AppColors.primarySoft
+                          : AppColors.dangerSoft,
+                    ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -508,7 +513,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                       [
                         p.product.spec,
                         p.product.barcode,
-                      ].whereType<String>().join('，'),
+                      ].whereType<String>().join(' · '),
                     ),
                     trailing: Text(
                       '库存 ${formatQty(p.stockQty, p.product.cartonQty)}',
