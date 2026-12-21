@@ -582,6 +582,17 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _shelfLifeMonthsMeta = const VerificationMeta(
+    'shelfLifeMonths',
+  );
+  @override
+  late final GeneratedColumn<int> shelfLifeMonths = GeneratedColumn<int>(
+    'shelf_life_months',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -599,6 +610,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     stockWarning,
     active,
     note,
+    shelfLifeMonths,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -707,6 +719,15 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('shelf_life_months')) {
+      context.handle(
+        _shelfLifeMonthsMeta,
+        shelfLifeMonths.isAcceptableOrUnknown(
+          data['shelf_life_months']!,
+          _shelfLifeMonthsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -776,6 +797,10 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      shelfLifeMonths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shelf_life_months'],
+      ),
     );
   }
 
@@ -811,6 +836,9 @@ class Product extends DataClass implements Insertable<Product> {
   final int? stockWarning;
   final bool active;
   final String? note;
+
+  /// 保质期（月），用生产日期推算到期日
+  final int? shelfLifeMonths;
   const Product({
     required this.id,
     required this.createdAt,
@@ -827,6 +855,7 @@ class Product extends DataClass implements Insertable<Product> {
     this.stockWarning,
     required this.active,
     this.note,
+    this.shelfLifeMonths,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -858,6 +887,9 @@ class Product extends DataClass implements Insertable<Product> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    if (!nullToAbsent || shelfLifeMonths != null) {
+      map['shelf_life_months'] = Variable<int>(shelfLifeMonths);
+    }
     return map;
   }
 
@@ -886,6 +918,9 @@ class Product extends DataClass implements Insertable<Product> {
           : Value(stockWarning),
       active: Value(active),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      shelfLifeMonths: shelfLifeMonths == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shelfLifeMonths),
     );
   }
 
@@ -910,6 +945,7 @@ class Product extends DataClass implements Insertable<Product> {
       stockWarning: serializer.fromJson<int?>(json['stockWarning']),
       active: serializer.fromJson<bool>(json['active']),
       note: serializer.fromJson<String?>(json['note']),
+      shelfLifeMonths: serializer.fromJson<int?>(json['shelfLifeMonths']),
     );
   }
   @override
@@ -931,6 +967,7 @@ class Product extends DataClass implements Insertable<Product> {
       'stockWarning': serializer.toJson<int?>(stockWarning),
       'active': serializer.toJson<bool>(active),
       'note': serializer.toJson<String?>(note),
+      'shelfLifeMonths': serializer.toJson<int?>(shelfLifeMonths),
     };
   }
 
@@ -950,6 +987,7 @@ class Product extends DataClass implements Insertable<Product> {
     Value<int?> stockWarning = const Value.absent(),
     bool? active,
     Value<String?> note = const Value.absent(),
+    Value<int?> shelfLifeMonths = const Value.absent(),
   }) => Product(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -966,6 +1004,9 @@ class Product extends DataClass implements Insertable<Product> {
     stockWarning: stockWarning.present ? stockWarning.value : this.stockWarning,
     active: active ?? this.active,
     note: note.present ? note.value : this.note,
+    shelfLifeMonths: shelfLifeMonths.present
+        ? shelfLifeMonths.value
+        : this.shelfLifeMonths,
   );
   Product copyWithCompanion(ProductsCompanion data) {
     return Product(
@@ -990,6 +1031,9 @@ class Product extends DataClass implements Insertable<Product> {
           : this.stockWarning,
       active: data.active.present ? data.active.value : this.active,
       note: data.note.present ? data.note.value : this.note,
+      shelfLifeMonths: data.shelfLifeMonths.present
+          ? data.shelfLifeMonths.value
+          : this.shelfLifeMonths,
     );
   }
 
@@ -1010,7 +1054,8 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('salePrice: $salePrice, ')
           ..write('stockWarning: $stockWarning, ')
           ..write('active: $active, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('shelfLifeMonths: $shelfLifeMonths')
           ..write(')'))
         .toString();
   }
@@ -1032,6 +1077,7 @@ class Product extends DataClass implements Insertable<Product> {
     stockWarning,
     active,
     note,
+    shelfLifeMonths,
   );
   @override
   bool operator ==(Object other) =>
@@ -1051,7 +1097,8 @@ class Product extends DataClass implements Insertable<Product> {
           other.salePrice == this.salePrice &&
           other.stockWarning == this.stockWarning &&
           other.active == this.active &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.shelfLifeMonths == this.shelfLifeMonths);
 }
 
 class ProductsCompanion extends UpdateCompanion<Product> {
@@ -1070,6 +1117,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<int?> stockWarning;
   final Value<bool> active;
   final Value<String?> note;
+  final Value<int?> shelfLifeMonths;
   final Value<int> rowid;
   const ProductsCompanion({
     this.id = const Value.absent(),
@@ -1087,6 +1135,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.stockWarning = const Value.absent(),
     this.active = const Value.absent(),
     this.note = const Value.absent(),
+    this.shelfLifeMonths = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProductsCompanion.insert({
@@ -1105,6 +1154,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.stockWarning = const Value.absent(),
     this.active = const Value.absent(),
     this.note = const Value.absent(),
+    this.shelfLifeMonths = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Product> custom({
@@ -1123,6 +1173,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<int>? stockWarning,
     Expression<bool>? active,
     Expression<String>? note,
+    Expression<int>? shelfLifeMonths,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1141,6 +1192,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (stockWarning != null) 'stock_warning': stockWarning,
       if (active != null) 'active': active,
       if (note != null) 'note': note,
+      if (shelfLifeMonths != null) 'shelf_life_months': shelfLifeMonths,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1161,6 +1213,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Value<int?>? stockWarning,
     Value<bool>? active,
     Value<String?>? note,
+    Value<int?>? shelfLifeMonths,
     Value<int>? rowid,
   }) {
     return ProductsCompanion(
@@ -1179,6 +1232,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       stockWarning: stockWarning ?? this.stockWarning,
       active: active ?? this.active,
       note: note ?? this.note,
+      shelfLifeMonths: shelfLifeMonths ?? this.shelfLifeMonths,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1231,6 +1285,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (shelfLifeMonths.present) {
+      map['shelf_life_months'] = Variable<int>(shelfLifeMonths.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1255,6 +1312,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('stockWarning: $stockWarning, ')
           ..write('active: $active, ')
           ..write('note: $note, ')
+          ..write('shelfLifeMonths: $shelfLifeMonths, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3007,6 +3065,17 @@ class $DocLinesTable extends DocLines with TableInfo<$DocLinesTable, DocLine> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _expiryDateMeta = const VerificationMeta(
+    'expiryDate',
+  );
+  @override
+  late final GeneratedColumn<String> expiryDate = GeneratedColumn<String>(
+    'expiry_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3020,6 +3089,7 @@ class $DocLinesTable extends DocLines with TableInfo<$DocLinesTable, DocLine> {
     unitPrice,
     amount,
     costPrice,
+    expiryDate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3104,6 +3174,12 @@ class $DocLinesTable extends DocLines with TableInfo<$DocLinesTable, DocLine> {
         costPrice.isAcceptableOrUnknown(data['cost_price']!, _costPriceMeta),
       );
     }
+    if (data.containsKey('expiry_date')) {
+      context.handle(
+        _expiryDateMeta,
+        expiryDate.isAcceptableOrUnknown(data['expiry_date']!, _expiryDateMeta),
+      );
+    }
     return context;
   }
 
@@ -3157,6 +3233,10 @@ class $DocLinesTable extends DocLines with TableInfo<$DocLinesTable, DocLine> {
         DriftSqlType.int,
         data['${effectivePrefix}cost_price'],
       )!,
+      expiryDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expiry_date'],
+      ),
     );
   }
 
@@ -3186,6 +3266,9 @@ class DocLine extends DataClass implements Insertable<DocLine> {
 
   /// 成本单价（分）：开单时记下的进价，用于计算毛利
   final int costPrice;
+
+  /// 到期日 YYYY-MM-DD（进货时填，可空）
+  final String? expiryDate;
   const DocLine({
     required this.id,
     required this.createdAt,
@@ -3198,6 +3281,7 @@ class DocLine extends DataClass implements Insertable<DocLine> {
     required this.unitPrice,
     required this.amount,
     required this.costPrice,
+    this.expiryDate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3213,6 +3297,9 @@ class DocLine extends DataClass implements Insertable<DocLine> {
     map['unit_price'] = Variable<int>(unitPrice);
     map['amount'] = Variable<int>(amount);
     map['cost_price'] = Variable<int>(costPrice);
+    if (!nullToAbsent || expiryDate != null) {
+      map['expiry_date'] = Variable<String>(expiryDate);
+    }
     return map;
   }
 
@@ -3229,6 +3316,9 @@ class DocLine extends DataClass implements Insertable<DocLine> {
       unitPrice: Value(unitPrice),
       amount: Value(amount),
       costPrice: Value(costPrice),
+      expiryDate: expiryDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiryDate),
     );
   }
 
@@ -3249,6 +3339,7 @@ class DocLine extends DataClass implements Insertable<DocLine> {
       unitPrice: serializer.fromJson<int>(json['unitPrice']),
       amount: serializer.fromJson<int>(json['amount']),
       costPrice: serializer.fromJson<int>(json['costPrice']),
+      expiryDate: serializer.fromJson<String?>(json['expiryDate']),
     );
   }
   @override
@@ -3266,6 +3357,7 @@ class DocLine extends DataClass implements Insertable<DocLine> {
       'unitPrice': serializer.toJson<int>(unitPrice),
       'amount': serializer.toJson<int>(amount),
       'costPrice': serializer.toJson<int>(costPrice),
+      'expiryDate': serializer.toJson<String?>(expiryDate),
     };
   }
 
@@ -3281,6 +3373,7 @@ class DocLine extends DataClass implements Insertable<DocLine> {
     int? unitPrice,
     int? amount,
     int? costPrice,
+    Value<String?> expiryDate = const Value.absent(),
   }) => DocLine(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -3293,6 +3386,7 @@ class DocLine extends DataClass implements Insertable<DocLine> {
     unitPrice: unitPrice ?? this.unitPrice,
     amount: amount ?? this.amount,
     costPrice: costPrice ?? this.costPrice,
+    expiryDate: expiryDate.present ? expiryDate.value : this.expiryDate,
   );
   DocLine copyWithCompanion(DocLinesCompanion data) {
     return DocLine(
@@ -3307,6 +3401,9 @@ class DocLine extends DataClass implements Insertable<DocLine> {
       unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
       amount: data.amount.present ? data.amount.value : this.amount,
       costPrice: data.costPrice.present ? data.costPrice.value : this.costPrice,
+      expiryDate: data.expiryDate.present
+          ? data.expiryDate.value
+          : this.expiryDate,
     );
   }
 
@@ -3323,7 +3420,8 @@ class DocLine extends DataClass implements Insertable<DocLine> {
           ..write('qty: $qty, ')
           ..write('unitPrice: $unitPrice, ')
           ..write('amount: $amount, ')
-          ..write('costPrice: $costPrice')
+          ..write('costPrice: $costPrice, ')
+          ..write('expiryDate: $expiryDate')
           ..write(')'))
         .toString();
   }
@@ -3341,6 +3439,7 @@ class DocLine extends DataClass implements Insertable<DocLine> {
     unitPrice,
     amount,
     costPrice,
+    expiryDate,
   );
   @override
   bool operator ==(Object other) =>
@@ -3356,7 +3455,8 @@ class DocLine extends DataClass implements Insertable<DocLine> {
           other.qty == this.qty &&
           other.unitPrice == this.unitPrice &&
           other.amount == this.amount &&
-          other.costPrice == this.costPrice);
+          other.costPrice == this.costPrice &&
+          other.expiryDate == this.expiryDate);
 }
 
 class DocLinesCompanion extends UpdateCompanion<DocLine> {
@@ -3371,6 +3471,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
   final Value<int> unitPrice;
   final Value<int> amount;
   final Value<int> costPrice;
+  final Value<String?> expiryDate;
   final Value<int> rowid;
   const DocLinesCompanion({
     this.id = const Value.absent(),
@@ -3384,6 +3485,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
     this.unitPrice = const Value.absent(),
     this.amount = const Value.absent(),
     this.costPrice = const Value.absent(),
+    this.expiryDate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DocLinesCompanion.insert({
@@ -3398,6 +3500,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
     this.unitPrice = const Value.absent(),
     this.amount = const Value.absent(),
     this.costPrice = const Value.absent(),
+    this.expiryDate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : docId = Value(docId),
        lineNo = Value(lineNo),
@@ -3415,6 +3518,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
     Expression<int>? unitPrice,
     Expression<int>? amount,
     Expression<int>? costPrice,
+    Expression<String>? expiryDate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3429,6 +3533,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
       if (unitPrice != null) 'unit_price': unitPrice,
       if (amount != null) 'amount': amount,
       if (costPrice != null) 'cost_price': costPrice,
+      if (expiryDate != null) 'expiry_date': expiryDate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3445,6 +3550,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
     Value<int>? unitPrice,
     Value<int>? amount,
     Value<int>? costPrice,
+    Value<String?>? expiryDate,
     Value<int>? rowid,
   }) {
     return DocLinesCompanion(
@@ -3459,6 +3565,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
       unitPrice: unitPrice ?? this.unitPrice,
       amount: amount ?? this.amount,
       costPrice: costPrice ?? this.costPrice,
+      expiryDate: expiryDate ?? this.expiryDate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3499,6 +3606,9 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
     if (costPrice.present) {
       map['cost_price'] = Variable<int>(costPrice.value);
     }
+    if (expiryDate.present) {
+      map['expiry_date'] = Variable<String>(expiryDate.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3519,6 +3629,7 @@ class DocLinesCompanion extends UpdateCompanion<DocLine> {
           ..write('unitPrice: $unitPrice, ')
           ..write('amount: $amount, ')
           ..write('costPrice: $costPrice, ')
+          ..write('expiryDate: $expiryDate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4173,6 +4284,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<int?> stockWarning,
   Value<bool> active,
   Value<String?> note,
+  Value<int?> shelfLifeMonths,
   Value<int> rowid,
 });
 typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
@@ -4191,6 +4303,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<int?> stockWarning,
   Value<bool> active,
   Value<String?> note,
+  Value<int?> shelfLifeMonths,
   Value<int> rowid,
 });
 
@@ -4311,6 +4424,11 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get shelfLifeMonths => $composableBuilder(
+    column: $table.shelfLifeMonths,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4442,6 +4560,11 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get shelfLifeMonths => $composableBuilder(
+    column: $table.shelfLifeMonths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4520,6 +4643,11 @@ class $$ProductsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<int> get shelfLifeMonths => $composableBuilder(
+    column: $table.shelfLifeMonths,
+    builder: (column) => column,
+  );
 
   $$CategoriesTableAnnotationComposer get categoryId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
@@ -4613,6 +4741,7 @@ class $$ProductsTableTableManager
                 Value<int?> stockWarning = const Value.absent(),
                 Value<bool> active = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<int?> shelfLifeMonths = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductsCompanion(
                 id: id,
@@ -4630,6 +4759,7 @@ class $$ProductsTableTableManager
                 stockWarning: stockWarning,
                 active: active,
                 note: note,
+                shelfLifeMonths: shelfLifeMonths,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4649,6 +4779,7 @@ class $$ProductsTableTableManager
                 Value<int?> stockWarning = const Value.absent(),
                 Value<bool> active = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<int?> shelfLifeMonths = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductsCompanion.insert(
                 id: id,
@@ -4666,6 +4797,7 @@ class $$ProductsTableTableManager
                 stockWarning: stockWarning,
                 active: active,
                 note: note,
+                shelfLifeMonths: shelfLifeMonths,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6058,6 +6190,7 @@ typedef $$DocLinesTableCreateCompanionBuilder = DocLinesCompanion Function({
   Value<int> unitPrice,
   Value<int> amount,
   Value<int> costPrice,
+  Value<String?> expiryDate,
   Value<int> rowid,
 });
 typedef $$DocLinesTableUpdateCompanionBuilder = DocLinesCompanion Function({
@@ -6072,6 +6205,7 @@ typedef $$DocLinesTableUpdateCompanionBuilder = DocLinesCompanion Function({
   Value<int> unitPrice,
   Value<int> amount,
   Value<int> costPrice,
+  Value<String?> expiryDate,
   Value<int> rowid,
 });
 
@@ -6165,6 +6299,11 @@ class $$DocLinesTableFilterComposer
 
   ColumnFilters<int> get costPrice => $composableBuilder(
     column: $table.costPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6269,6 +6408,11 @@ class $$DocLinesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$DocsTableOrderingComposer get docId {
     final $$DocsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6351,6 +6495,11 @@ class $$DocLinesTableAnnotationComposer
 
   GeneratedColumn<int> get costPrice =>
       $composableBuilder(column: $table.costPrice, builder: (column) => column);
+
+  GeneratedColumn<String> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => column,
+  );
 
   $$DocsTableAnnotationComposer get docId {
     final $$DocsTableAnnotationComposer composer = $composerBuilder(
@@ -6438,6 +6587,7 @@ class $$DocLinesTableTableManager
                 Value<int> unitPrice = const Value.absent(),
                 Value<int> amount = const Value.absent(),
                 Value<int> costPrice = const Value.absent(),
+                Value<String?> expiryDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DocLinesCompanion(
                 id: id,
@@ -6451,6 +6601,7 @@ class $$DocLinesTableTableManager
                 unitPrice: unitPrice,
                 amount: amount,
                 costPrice: costPrice,
+                expiryDate: expiryDate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6466,6 +6617,7 @@ class $$DocLinesTableTableManager
                 Value<int> unitPrice = const Value.absent(),
                 Value<int> amount = const Value.absent(),
                 Value<int> costPrice = const Value.absent(),
+                Value<String?> expiryDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DocLinesCompanion.insert(
                 id: id,
@@ -6479,6 +6631,7 @@ class $$DocLinesTableTableManager
                 unitPrice: unitPrice,
                 amount: amount,
                 costPrice: costPrice,
+                expiryDate: expiryDate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

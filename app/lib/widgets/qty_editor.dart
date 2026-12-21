@@ -20,6 +20,10 @@ class QtyEditor extends StatefulWidget {
     this.stock,
     this.outgoing = false,
     this.onDelete,
+    this.askExpiry = false,
+    this.initialExpiry,
+    this.priceHint,
+    this.stockNote,
   });
 
   final Product product;
@@ -30,7 +34,7 @@ class QtyEditor extends StatefulWidget {
   final String priceLabel;
   final Color color;
   final String confirmLabel;
-  final void Function(int qty, int unitPrice) onConfirm;
+  final void Function(int qty, int unitPrice, String? expiry) onConfirm;
 
   /// 当前库存（个），用于提示
   final int? stock;
@@ -38,6 +42,16 @@ class QtyEditor extends StatefulWidget {
   /// 是否出库（销售、进货退货）：出库时提示库存不足
   final bool outgoing;
   final VoidCallback? onDelete;
+
+  /// 是否填到期日（进货、销售退货）
+  final bool askExpiry;
+  final String? initialExpiry;
+
+  /// 单价下面的提示，如「上次给张记 ¥28.00（12-15）」
+  final String? priceHint;
+
+  /// 库存补充说明，如「最早 2027-03-01 到期」
+  final String? stockNote;
 
   @override
   State<QtyEditor> createState() => _QtyEditorState();
@@ -60,6 +74,81 @@ class _QtyEditorState extends State<QtyEditor> {
       (int.tryParse(_pieces.text) ?? 0);
 
   int? get _unitPrice => parseYuan(_price.text);
+
+  late String? _expiry = widget.initialExpiry;
+
+  Future<void> _pickExpiry({required bool byProduction}) async {
+    final months = widget.product.shelfLifeMonths;
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      helpText: byProduction ? '选择生产日期' : '选择到期日',
+      initialDate: byProduction
+          ? now
+          : (_expiry != null ? parseYmd(_expiry!) : now),
+      firstDate: DateTime(now.year - 10),
+      lastDate: DateTime(now.year + 20),
+    );
+    if (d == null) return;
+    setState(() {
+      _expiry = byProduction && months != null
+          ? addMonths(ymd(d), months)
+          : ymd(d);
+    });
+  }
+
+  Widget _expiryRow() {
+    final months = widget.product.shelfLifeMonths;
+    final left = _expiry == null
+        ? null
+        : parseYmd(_expiry!).difference(DateTime.now()).inDays;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.event_outlined, size: 18, color: AppColors.muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _expiry == null
+                  ? '到期：未填'
+                  : '到期 $_expiry${left != null && left < 0 ? '（已过期）' : ''}',
+              style: TextStyle(
+                fontSize: 14,
+                color: _expiry == null
+                    ? AppColors.muted
+                    : (left != null && left < 0
+                          ? AppColors.danger
+                          : AppColors.text),
+                fontFeatures: tabular,
+              ),
+            ),
+          ),
+          if (months != null)
+            TextButton(
+              onPressed: () => _pickExpiry(byProduction: true),
+              child: const Text('生产日期'),
+            ),
+          TextButton(
+            onPressed: () => _pickExpiry(byProduction: false),
+            child: const Text('到期日'),
+          ),
+          if (_expiry != null)
+            IconButton(
+              tooltip: '清除到期日',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _expiry = null),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -250,9 +339,35 @@ class _QtyEditorState extends State<QtyEditor> {
             ),
           ],
         ),
+        if (widget.priceHint != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.priceHint!,
+            style: const TextStyle(fontSize: 12, color: AppColors.primaryInk),
+          ),
+        ],
+        if (widget.askExpiry) ...[
+          const SizedBox(height: 10),
+          _expiryRow(),
+          if (widget.product.shelfLifeMonths != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 4),
+              child: Text(
+                '保质期 ${widget.product.shelfLifeMonths} 个月，选生产日期自动算到期日；可不填',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
+        ],
         if (hint != null) ...[
           const SizedBox(height: 8),
           Text(hint, style: TextStyle(fontSize: 12, color: hintColor)),
+        ],
+        if (widget.stockNote != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            widget.stockNote!,
+            style: const TextStyle(fontSize: 12, color: AppColors.sale),
+          ),
         ],
         const SizedBox(height: 12),
         Row(
@@ -271,7 +386,11 @@ class _QtyEditorState extends State<QtyEditor> {
               flex: 2,
               child: FilledButton(
                 onPressed: qty > 0 && price != null
-                    ? () => widget.onConfirm(qty, price)
+                    ? () => widget.onConfirm(
+                        qty,
+                        price,
+                        widget.askExpiry ? _expiry : null,
+                      )
                     : null,
                 style: pillButton(widget.color),
                 child: Text(widget.confirmLabel),

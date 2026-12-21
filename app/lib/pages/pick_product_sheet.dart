@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../data/db_scope.dart';
+import '../data/insights.dart';
 import '../ui/theme.dart';
 import '../util/format.dart';
 import '../widgets/common.dart';
@@ -14,35 +15,77 @@ class DraftLine {
     required this.product,
     required this.qty,
     required this.unitPrice,
+    this.expiryDate,
   });
 
   final Product product;
   int qty;
   int unitPrice;
 
+  /// 到期日 YYYY-MM-DD（进货时填）
+  String? expiryDate;
+
   int get amount => qty * unitPrice;
 }
 
 /// 开单时选商品、填数量用到的设置
 class PickConfig {
-  const PickConfig({required this.type, required this.stock});
+  const PickConfig({
+    required this.type,
+    required this.stock,
+    this.lastPrices = const {},
+    this.partnerName,
+    this.earliestExpiry = const {},
+  });
 
   final DocType type;
 
   /// 当前库存 {productId: qty}
   final Map<String, int> stock;
 
+  /// 当前客户 / 供应商上次的成交价 {productId: 价格}
+  final Map<String, LastPrice> lastPrices;
+  final String? partnerName;
+
+  /// 现有库存里最早的到期日 {productId: YYYY-MM-DD}
+  final Map<String, String> earliestExpiry;
+
   bool get outgoing => type == DocType.sale || type == DocType.purchaseReturn;
 
-  /// 默认单价：销售类取售价，进货类取进价
-  int defaultPrice(Product p) =>
-      type == DocType.sale || type == DocType.saleReturn
-      ? p.salePrice
-      : p.purchasePrice;
+  bool get _saleSide => type == DocType.sale || type == DocType.saleReturn;
 
-  String get priceLabel => type == DocType.sale || type == DocType.saleReturn
-      ? '单价（默认售价）'
-      : '单价（默认进价）';
+  /// 入库时填到期日：进货、销售退货
+  bool get askExpiry => type == DocType.purchase || type == DocType.saleReturn;
+
+  /// 标准价：销售类取售价，进货类取进价
+  int standardPrice(Product p) => _saleSide ? p.salePrice : p.purchasePrice;
+
+  /// 默认单价：有上次成交价用上次的，否则用标准价
+  int defaultPrice(Product p) =>
+      lastPrices[p.id]?.unitPrice ?? standardPrice(p);
+
+  String get priceLabel =>
+      lastPrices.isNotEmpty ? '单价（上次价）' : (_saleSide ? '单价（默认售价）' : '单价（默认进价）');
+
+  /// 单价下面的提示：上次成交价
+  String? priceHint(Product p) {
+    final last = lastPrices[p.id];
+    if (last == null) return null;
+    final std = standardPrice(p);
+    final who = partnerName ?? (_saleSide ? '该客户' : '该供应商');
+    final head = _saleSide ? '上次卖给$who' : '上次从$who进货';
+    final diff = last.unitPrice == std
+        ? ''
+        : ' · ${_saleSide ? '售价' : '进价'} ¥${formatYuan(std)}';
+    return '$head ¥${formatYuan(last.unitPrice)}（${shortDate(last.date)}）$diff';
+  }
+
+  /// 出库时提示最早到期
+  String? stockNote(Product p) {
+    final e = earliestExpiry[p.id];
+    if (e == null || !outgoing) return null;
+    return '库存里最早 $e 到期，先发这批';
+  }
 
   Color get color => docColor(type);
 }
@@ -76,15 +119,24 @@ Future<DraftLine?> showLineEditor(
           stock: config.stock[product.id] ?? 0,
           outgoing: config.outgoing,
           confirmLabel: existing == null ? '加入单据' : '确定',
+          askExpiry: config.askExpiry,
+          initialExpiry: existing?.expiryDate,
+          priceHint: config.priceHint(product),
+          stockNote: config.stockNote(product),
           onDelete: existing == null
               ? null
               : () => Navigator.pop(
                   context,
                   DraftLine(product: product, qty: 0, unitPrice: 0),
                 ),
-          onConfirm: (qty, price) => Navigator.pop(
+          onConfirm: (qty, price, expiry) => Navigator.pop(
             context,
-            DraftLine(product: product, qty: qty, unitPrice: price),
+            DraftLine(
+              product: product,
+              qty: qty,
+              unitPrice: price,
+              expiryDate: expiry,
+            ),
           ),
         ),
       ),
@@ -286,9 +338,18 @@ class _PickProductSheetState extends State<_PickProductSheet> {
                         stock: stock,
                         outgoing: cfg.outgoing,
                         confirmLabel: existing == null ? '加入单据' : '更新数量',
-                        onConfirm: (qty, price) {
+                        askExpiry: cfg.askExpiry,
+                        initialExpiry: existing?.expiryDate,
+                        priceHint: cfg.priceHint(p),
+                        stockNote: cfg.stockNote(p),
+                        onConfirm: (qty, price, expiry) {
                           widget.onAdd(
-                            DraftLine(product: p, qty: qty, unitPrice: price),
+                            DraftLine(
+                              product: p,
+                              qty: qty,
+                              unitPrice: price,
+                              expiryDate: expiry,
+                            ),
                           );
                           setState(() => _expandedId = null);
                         },

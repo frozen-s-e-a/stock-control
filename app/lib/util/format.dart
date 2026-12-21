@@ -163,3 +163,13 @@ String formatYuanGrouped(int fen) {
   }
   return '${neg ? '-' : ''}$buf${body.substring(dot)}';
 }
+
+/// 日期加几个月，月底自动收到当月最后一天：2026-01-31 加 1 个月 → 2026-02-28
+String addMonths(String date, int months) {
+  final d = parseYmd(date);
+  final first = DateTime(d.year, d.month + months);
+  final lastDay = DateTime(first.year, first.month + 1, 0).day;
+  return ymd(
+    DateTime(first.year, first.month, d.day > lastDay ? lastDay : d.day),
+  );
+}

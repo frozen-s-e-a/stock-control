@@ -324,6 +324,8 @@ class _LinesTable extends StatelessWidget {
                     Text(l.product.name, style: body),
                     if (l.product.spec != null)
                       Text(l.product.spec!, style: sub),
+                    if (l.line.expiryDate != null)
+                      Text('到期 ${l.line.expiryDate}', style: sub),
                   ],
                 ),
                 right: false,

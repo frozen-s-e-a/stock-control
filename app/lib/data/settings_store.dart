@@ -13,6 +13,9 @@ abstract final class SettingKeys {
 
   /// 备份提醒间隔天数，0 为不提醒
   static const backupRemindDays = 'backup_remind_days';
+
+  /// 临期提醒：离到期不到多少天时提醒，默认 90
+  static const expiryWarnDays = 'expiry_warn_days';
 }
 
 class ShopInfo {
@@ -66,3 +69,7 @@ bool backupDue(Map<String, String> settings, DateTime now) {
   final last = DateTime.tryParse(settings[SettingKeys.lastBackupAt] ?? '');
   return last == null || now.difference(last).inDays >= days;
 }
+
+/// 临期提醒天数
+int expiryWarnDays(Map<String, String> settings) =>
+    int.tryParse(settings[SettingKeys.expiryWarnDays] ?? '') ?? 90;

@@ -56,6 +56,9 @@ class _ProductEditPageState extends State<ProductEditPage> {
     text: _p?.stockWarning?.toString() ?? '',
   );
   late final _note = TextEditingController(text: _p?.note);
+  late final _shelfLife = TextEditingController(
+    text: _p?.shelfLifeMonths?.toString() ?? '',
+  );
   late String? _categoryId = _p?.categoryId ?? widget.initialCategoryId;
   late bool _active = _p?.active ?? true;
   bool _saving = false;
@@ -66,7 +69,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
   void dispose() {
     for (final c in [
       _name, _barcode, _spec, _weight, _carton, //
-      _purchasePrice, _salePrice, _warning, _note,
+      _purchasePrice, _salePrice, _warning, _note, _shelfLife,
     ]) {
       c.dispose();
     }
@@ -91,6 +94,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
     setState(() => _saving = true);
     final weight = _text(_weight);
     final warning = _text(_warning);
+    final shelfLife = _text(_shelfLife);
     final data = ProductsCompanion(
       name: Value(_name.text.trim()),
       categoryId: Value(_categoryId),
@@ -101,6 +105,7 @@ class _ProductEditPageState extends State<ProductEditPage> {
       purchasePrice: Value(parseYuan(_purchasePrice.text)!),
       salePrice: Value(parseYuan(_salePrice.text)!),
       stockWarning: Value(warning == null ? null : int.parse(warning)),
+      shelfLifeMonths: Value(shelfLife == null ? null : int.parse(shelfLife)),
       active: Value(_active),
       note: Value(_text(_note)),
     );
@@ -309,16 +314,37 @@ class _ProductEditPageState extends State<ProductEditPage> {
                 },
               ),
               gap,
-              TextFormField(
-                controller: _warning,
-                decoration: const InputDecoration(
-                  labelText: '库存预警',
-                  suffixText: '个',
-                  helperText: '库存低于这个数时标红提醒，不填则不提醒',
-                ),
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                validator: _validateInt,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _warning,
+                      decoration: const InputDecoration(
+                        labelText: '库存预警',
+                        suffixText: '个',
+                        helperText: '低于这个数标红',
+                      ),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digits,
+                      validator: _validateInt,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _shelfLife,
+                      decoration: const InputDecoration(
+                        labelText: '保质期',
+                        suffixText: '个月',
+                        helperText: '用来算到期日',
+                      ),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digits,
+                      validator: (v) => _validateInt(v, min: 1),
+                    ),
+                  ),
+                ],
               ),
               gap,
               TextFormField(

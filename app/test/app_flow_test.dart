@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stock_control/data/database.dart';
 import 'package:stock_control/data/docs.dart';
 import 'package:stock_control/main.dart';
+import 'package:stock_control/pages/import_page.dart';
+import 'package:stock_control/services/product_import.dart';
+import 'package:stock_control/util/format.dart';
 import 'package:stock_control/widgets/qty_editor.dart';
 
 import 'reports_test.dart' show Sample;
@@ -218,10 +221,17 @@ void main() {
     await openTab(tester, Icons.bar_chart_outlined);
     expect(find.text('库存结存'), findsNothing);
     expect(find.text('维生素C咀嚼片'), findsOneWidget);
-    for (final tab in ['每日销售', '客户汇总', '进货记录']) {
+    for (final tab in ['每日销售', '客户汇总', '进货记录', '排行', '临期']) {
+      await tester.ensureVisible(find.text(tab));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(tab));
       await settle(tester);
     }
+    expect(find.textContaining('还没有填过到期日的库存'), findsOneWidget);
+    await tester.tap(find.text('排行'));
+    await settle(tester);
+    await tester.tap(find.text('滞销商品'));
+    await settle(tester);
 
     await openTab(tester, Icons.home_outlined);
     await tester.tap(find.byKey(const ValueKey('open-settings')));
@@ -234,5 +244,82 @@ void main() {
     await settle(tester);
     expect(find.text('按商品'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首页临期提醒；开销售单带出客户上次价格', (tester) async {
+    final s = Sample();
+    await tester.runAsync(() async {
+      await s.load(db);
+      await db.createDoc(
+        type: DocType.purchase,
+        date: todayYmd(),
+        lines: [
+          NewDocLine(
+            productId: s.fishOil,
+            qty: 10,
+            unitPrice: 4500,
+            expiryDate: addDays(todayYmd(), 10),
+          ),
+        ],
+      );
+    });
+    await start(tester);
+    expect(find.text('1 批 90 天内到期'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('expiry-banner')));
+    await settle(tester);
+    expect(find.text('临期商品'), findsOneWidget);
+    expect(find.text('深海鱼油软胶囊'), findsOneWidget);
+    expect(find.text('剩10天'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('new-sale')));
+    await settle(tester);
+    await tester.tap(find.text('客户 *'));
+    await settle(tester);
+    await tester.tap(find.text('张记便利店'));
+    await settle(tester);
+    await tester.tap(find.text('选商品'));
+    await settle(tester);
+    await tester.tap(find.text('深海鱼油软胶囊'));
+    await settle(tester);
+    // 张记没买过鱼油：用售价；出库时提示最早到期
+    expect(find.textContaining('上次卖给'), findsNothing);
+    expect(find.textContaining('到期，先发这批'), findsOneWidget);
+    await tester.tap(find.text('牙膏 薄荷味'));
+    await settle(tester);
+    expect(find.text('上次卖给张记便利店 ¥9.90（12-20）'), findsOneWidget);
+  });
+
+  testWidgets('Excel 导入预览后导入', (tester) async {
+    await start(tester);
+    final plan = (await tester.runAsync(
+      () => db.planImport(
+        parseProductRows([
+          ['产品名称', '条形码', '售价', '库存'],
+          ['洗发水', '6901111111111', 25, 12],
+          ['', '', 1, null],
+        ]),
+      ),
+    ))!;
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute(
+            builder: (_) =>
+                ImportProductsPage(initialPlan: plan, fileName: '商品.xlsx'),
+          ),
+        );
+    await settle(tester);
+    expect(find.text('没有产品名称'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('do-import')));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
+    await settle(tester);
+    final p = await tester.runAsync(
+      () => db.findProductByBarcode('6901111111111'),
+    );
+    expect(p!.salePrice, 2500);
+    expect(await stockOf(tester, p.id), 12);
   });
 }

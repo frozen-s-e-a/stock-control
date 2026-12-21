@@ -15,8 +15,9 @@ import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
 import 'category_page.dart';
 import 'customer_pages.dart';
+import 'import_page.dart';
 
-const appVersion = '0.2.0';
+const appVersion = '0.3.0';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -152,6 +153,24 @@ class _SettingsPageState extends State<SettingsPage> {
     if (v != null) await _db.setSetting(SettingKeys.backupRemindDays, '$v');
   }
 
+  Future<void> _expiryDays(int current) async {
+    final v = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('离到期还有多少天时提醒'),
+        children: [
+          for (final d in const [30, 60, 90, 180])
+            ListTile(
+              title: Text('$d 天'),
+              trailing: d == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, d),
+            ),
+        ],
+      ),
+    );
+    if (v != null) await _db.setSetting(SettingKeys.expiryWarnDays, '$v');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -266,6 +285,11 @@ class _SettingsPageState extends State<SettingsPage> {
                         onTap: () => _push(const CategoryPage()),
                       ),
                       LabeledRow(
+                        label: 'Excel 导入商品',
+                        subtitle: '批量录入或修改商品资料、期初库存',
+                        onTap: () => _push(const ImportProductsPage()),
+                      ),
+                      LabeledRow(
                         label: '客户',
                         onTap: () => _push(const CustomerListPage()),
                       ),
@@ -275,6 +299,16 @@ class _SettingsPageState extends State<SettingsPage> {
                         onTap: () => _push(const SupplierListPage()),
                       ),
                     ],
+                  ),
+                ),
+                const GroupLabel('提醒'),
+                SectionCard(
+                  child: LabeledRow(
+                    label: '临期提醒',
+                    subtitle: '进货时填了到期日的商品，快到期时在首页提醒',
+                    value: '提前 ${expiryWarnDays(s)} 天',
+                    showDivider: false,
+                    onTap: () => _expiryDays(expiryWarnDays(s)),
                   ),
                 ),
                 const GroupLabel('打印'),

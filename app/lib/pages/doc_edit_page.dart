@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../data/db_scope.dart';
 import '../data/docs.dart';
+import '../data/insights.dart';
 import '../ui/theme.dart';
 import '../util/format.dart';
 import '../widgets/common.dart';
@@ -39,20 +40,42 @@ class _DocEditPageState extends State<DocEditPage> {
   late final AppDatabase _db = DbScope.of(context);
   late final List<DraftLine> _lines = [
     for (final l in widget.lines)
-      DraftLine(product: l.product, qty: l.qty, unitPrice: l.unitPrice),
+      DraftLine(
+        product: l.product,
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        expiryDate: l.expiryDate,
+      ),
   ];
   late String _date = todayYmd();
   late Customer? _customer = widget.customer;
   late Supplier? _supplier = widget.supplier;
   late final _note = TextEditingController(text: widget.note);
   Map<String, int> _stock = const {};
+  Map<String, LastPrice> _lastPrices = const {};
+  Map<String, String> _earliestExpiry = const {};
   String _docNo = '';
   bool _saving = false;
 
   DocType get _type => widget.type;
   bool get _isSaleSide => _type == DocType.sale || _type == DocType.saleReturn;
   Color get _color => docColor(_type);
-  PickConfig get _config => PickConfig(type: _type, stock: _stock);
+  PickConfig get _config => PickConfig(
+    type: _type,
+    stock: _stock,
+    lastPrices: _lastPrices,
+    partnerName: _isSaleSide ? _customer?.name : _supplier?.name,
+    earliestExpiry: _earliestExpiry,
+  );
+
+  /// 换了客户 / 供应商后，重新读取上次成交价
+  Future<void> _loadLastPrices() async {
+    final m = await _db.lastPrices(
+      customerId: _isSaleSide ? _customer?.id : null,
+      supplierId: _isSaleSide ? null : _supplier?.id,
+    );
+    if (mounted) setState(() => _lastPrices = m);
+  }
 
   int get _totalQty => _lines.fold(0, (s, l) => s + l.qty);
   int get _totalAmount => _lines.fold(0, (s, l) => s + l.amount);
@@ -62,8 +85,15 @@ class _DocEditPageState extends State<DocEditPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final stock = await _db.stockByProduct();
-      if (mounted) setState(() => _stock = stock);
+      final expiry = await _db.watchEarliestExpiry().first;
+      if (mounted) {
+        setState(() {
+          _stock = stock;
+          _earliestExpiry = expiry;
+        });
+      }
       await _refreshDocNo();
+      await _loadLastPrices();
     });
   }
 
@@ -108,12 +138,18 @@ class _DocEditPageState extends State<DocEditPage> {
       final c = await Navigator.of(context).push<Customer>(
         MaterialPageRoute(builder: (_) => const CustomerListPage(pick: true)),
       );
-      if (c != null) setState(() => _customer = c);
+      if (c != null) {
+        setState(() => _customer = c);
+        await _loadLastPrices();
+      }
     } else {
       final s = await Navigator.of(context).push<Supplier>(
         MaterialPageRoute(builder: (_) => const SupplierListPage(pick: true)),
       );
-      if (s != null) setState(() => _supplier = s);
+      if (s != null) {
+        setState(() => _supplier = s);
+        await _loadLastPrices();
+      }
     }
   }
 
@@ -189,6 +225,7 @@ class _DocEditPageState extends State<DocEditPage> {
               productId: l.product.id,
               qty: l.qty,
               unitPrice: l.unitPrice,
+              expiryDate: l.expiryDate,
             ),
         ],
       );
@@ -480,6 +517,18 @@ class _LineCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (line.expiryDate != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '到期 ${line.expiryDate}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                            fontFeatures: tabular,
+                          ),
+                        ),
+                      ),
                     if (short)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

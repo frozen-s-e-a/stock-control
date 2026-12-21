@@ -66,6 +66,9 @@ class Products extends Table with BaseColumns {
 
   BoolColumn get active => boolean().withDefault(const Constant(true))();
   TextColumn get note => text().nullable()();
+
+  /// 保质期（月），用生产日期推算到期日
+  IntColumn get shelfLifeMonths => integer().nullable()();
 }
 
 /// 客户
@@ -168,6 +171,9 @@ class DocLines extends Table with BaseColumns {
 
   /// 成本单价（分）：开单时记下的进价，用于计算毛利
   IntColumn get costPrice => integer().withDefault(const Constant(0))();
+
+  /// 到期日 YYYY-MM-DD（进货时填，可空）
+  TextColumn get expiryDate => text().nullable()();
 }
 
 /// 键值设置：店铺信息、上次备份时间等
@@ -227,11 +233,15 @@ class NewDocLine {
     required this.qty,
     required this.unitPrice,
     this.costPrice,
+    this.expiryDate,
   });
 
   final String productId;
   final int qty;
   final int unitPrice;
+
+  /// 到期日 YYYY-MM-DD
+  final String? expiryDate;
 
   /// 成本单价；不传时销售/盘点取产品当前进价，进货取本次单价
   final int? costPrice;
@@ -265,7 +275,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'stock_control'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -293,6 +303,11 @@ class AppDatabase extends _$AppDatabase {
         );
         await customStatement('DROP VIEW IF EXISTS v_stock_move');
         await customStatement(_stockMoveViewSql);
+      }
+      if (from < 3) {
+        // v3：保质期、到期日
+        await m.addColumn(products, products.shelfLifeMonths);
+        await m.addColumn(docLines, docLines.expiryDate);
       }
     },
     beforeOpen: (details) async {
@@ -541,6 +556,7 @@ class AppDatabase extends _$AppDatabase {
               qty: lines[i].qty,
               unitPrice: Value(lines[i].unitPrice),
               amount: Value(lines[i].amount),
+              expiryDate: Value(lines[i].expiryDate),
               costPrice: Value(
                 lines[i].costPrice ??
                     (type == DocType.purchase

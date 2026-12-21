@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../data/db_scope.dart';
 import '../data/docs.dart';
+import '../data/insights.dart';
 import '../data/reports.dart';
 import '../data/settings_store.dart';
 import '../ui/theme.dart';
@@ -12,6 +13,7 @@ import '../widgets/dialogs.dart';
 import 'customer_pages.dart';
 import 'doc_list_page.dart';
 import 'product_edit_page.dart';
+import 'reports_page.dart';
 import 'scan_page.dart';
 import 'settings_page.dart';
 
@@ -114,6 +116,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             const SizedBox(height: 8),
             _BackupBanner(onTap: () => _push(const SettingsPage())),
+            _ExpiryBanner(onTap: () => _push(const ExpiryReportPage())),
             StreamBuilder<Dashboard>(
               stream: _dash,
               builder: (context, snap) {
@@ -524,4 +527,80 @@ class _ProductQuickView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 临期提醒
+class _ExpiryBanner extends StatefulWidget {
+  const _ExpiryBanner({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_ExpiryBanner> createState() => _ExpiryBannerState();
+}
+
+class _ExpiryBannerState extends State<_ExpiryBanner> {
+  late final AppDatabase _db = DbScope.of(context);
+  late final _settings = _db.watchSettings();
+  late final _batches = _db.watchExpiryBatches();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map<String, String>>(
+    stream: _settings,
+    builder: (context, ss) => StreamBuilder<List<ExpiryBatch>>(
+      stream: _batches,
+      builder: (context, snap) {
+        final today = todayYmd();
+        final warn = expiryWarnDays(ss.data ?? const {});
+        final all = snap.data ?? const <ExpiryBatch>[];
+        final expired = all.where((b) => b.daysLeft(today) < 0).length;
+        final near = all
+            .where((b) => b.daysLeft(today) >= 0 && b.daysLeft(today) <= warn)
+            .length;
+        if (expired + near == 0) return const SizedBox.shrink();
+        final color = expired > 0 ? AppColors.danger : AppColors.sale;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Material(
+            color: expired > 0 ? AppColors.dangerSoft : AppColors.saleSoft,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              key: const ValueKey('expiry-banner'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: widget.onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.event_busy_outlined, color: color),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        [
+                          if (expired > 0) '$expired 批已过期',
+                          if (near > 0) '$near 批 $warn 天内到期',
+                        ].join('，'),
+                        style: TextStyle(color: color),
+                      ),
+                    ),
+                    Text(
+                      '查看',
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: color),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }

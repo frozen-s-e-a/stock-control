@@ -308,6 +308,8 @@ void main() {
     // 还原成第 1 版结构
     raw.execute('DROP VIEW v_stock_move');
     raw.execute('DROP TABLE setting');
+    raw.execute('ALTER TABLE doc_line DROP COLUMN expiry_date');
+    raw.execute('ALTER TABLE product DROP COLUMN shelf_life_months');
     raw.execute('ALTER TABLE doc_line DROP COLUMN cost_price');
     raw.execute('''
       CREATE VIEW v_stock_move AS
@@ -327,5 +329,52 @@ void main() {
     await v2.setSetting(SettingKeys.shopName, '小店');
     expect(await v2.getSetting(SettingKeys.shopName), '小店');
     await v2.close();
+  });
+
+  test('从第 2 版数据库升级：加上保质期、到期日', () async {
+    final raw = sql.sqlite3.openInMemory();
+    final old = AppDatabase(
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+    );
+    final pid = await old.saveProduct(
+      ProductsCompanion.insert(name: '鱼油', purchasePrice: const Value(4500)),
+    );
+    await old.createDoc(
+      type: DocType.purchase,
+      date: '2026-12-01',
+      lines: [NewDocLine(productId: pid, qty: 5, unitPrice: 4500)],
+    );
+    await old.close();
+    raw.execute('ALTER TABLE doc_line DROP COLUMN expiry_date');
+    raw.execute('ALTER TABLE product DROP COLUMN shelf_life_months');
+    raw.execute('PRAGMA user_version = 2');
+
+    final v3 = AppDatabase(NativeDatabase.opened(raw));
+    expect(await v3.productStock(pid), 5);
+    await v3.saveProduct(
+      ProductsCompanion(
+        name: const Value('鱼油'),
+        shelfLifeMonths: const Value(24),
+      ),
+      id: pid,
+    );
+    await v3.createDoc(
+      type: DocType.purchase,
+      date: '2026-12-10',
+      lines: [
+        NewDocLine(
+          productId: pid,
+          qty: 3,
+          unitPrice: 4500,
+          expiryDate: '2028-12-01',
+        ),
+      ],
+    );
+    final p = await (v3.select(
+      v3.products,
+    )..where((p) => p.id.equals(pid))).getSingle();
+    expect(p.shelfLifeMonths, 24);
+    expect(await v3.productStock(pid), 8);
+    await v3.close();
   });
 }

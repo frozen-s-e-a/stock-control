@@ -1,5 +1,6 @@
 import '../data/database.dart';
 import '../data/docs.dart';
+import '../data/insights.dart';
 import '../data/reports.dart';
 import '../util/format.dart';
 import 'pdf_export.dart';
@@ -17,6 +18,7 @@ String partnerLabel(DocType t) =>
 /// 单据明细表
 ReportTable docTable(DocDetail d) {
   final adjust = d.doc.docType == DocType.adjust;
+  final expiry = d.lines.any((l) => l.line.expiryDate != null);
   return ReportTable(
     title: d.doc.docType.label,
     fileName: '${d.doc.docType.label}_${d.doc.docNo}',
@@ -34,6 +36,7 @@ ReportTable docTable(DocDetail d) {
       const ReportColumn('规格', flex: 2),
       if (!adjust) const ReportColumn('克重', kind: CellKind.integer, flex: 2),
       if (!adjust) const ReportColumn('箱规', kind: CellKind.integer, flex: 1),
+      if (expiry) const ReportColumn('到期日', flex: 2),
       ReportColumn(
         adjust ? '盘盈(+)/盘亏(-)' : '数量',
         kind: CellKind.integer,
@@ -54,6 +57,7 @@ ReportTable docTable(DocDetail d) {
             p.spec ?? '',
             if (!adjust) p.weightG == null ? '' : formatWeight(p.weightG!),
             if (!adjust) p.cartonQty,
+            if (expiry) l.expiryDate ?? '',
             adjust
                 ? (l.qty > 0 ? '+${l.qty}' : '${l.qty}')
                 : qtyWithPieces(l.qty, p.cartonQty),
@@ -69,6 +73,7 @@ ReportTable docTable(DocDetail d) {
       '',
       if (!adjust) '',
       if (!adjust) '',
+      if (expiry) '',
       adjust ? '${d.totalQty}' : '${d.totalQty}个',
       '',
       d.doc.totalAmount,
@@ -201,3 +206,132 @@ ReportTable purchaseTable(
     footer: ['合计', '', '', '', qty, '', amount],
   );
 }
+
+/// 临期 / 过期商品
+ReportTable expiryTable(
+  List<ExpiryBatch> rows, {
+  required String today,
+  required int warnDays,
+  required bool alertOnly,
+}) => ReportTable(
+  title: alertOnly ? '临期商品' : '保质期明细',
+  fileName: '${alertOnly ? '临期商品' : '保质期明细'}_$today',
+  subtitle: [
+    '截至 $today',
+    if (alertOnly) '已过期和 $warnDays 天内到期的商品',
+    '按先进先出估算每批剩余数量',
+  ],
+  columns: const [
+    ReportColumn('产品名称', flex: 4),
+    ReportColumn('规格', flex: 2),
+    ReportColumn('到期日', flex: 2),
+    ReportColumn('剩余天数', kind: CellKind.integer, flex: 2),
+    ReportColumn('估计剩余', kind: CellKind.integer, flex: 2),
+    ReportColumn('入库日期', flex: 2),
+  ],
+  rows: [
+    for (final b in rows)
+      [
+        b.product.name,
+        b.product.spec ?? '',
+        b.expiryDate,
+        b.daysLeft(today) < 0 ? '已过期' : b.daysLeft(today),
+        formatQty(b.qty, b.product.cartonQty),
+        b.inDate,
+      ],
+  ],
+);
+
+enum RankBy {
+  amount('金额'),
+  qty('数量'),
+  profit('毛利');
+
+  const RankBy(this.label);
+
+  final String label;
+
+  int of(SalesRow r) => switch (this) {
+    RankBy.amount => r.amount,
+    RankBy.qty => r.qty,
+    RankBy.profit => r.profit,
+  };
+}
+
+/// 销售排行
+ReportTable rankingTable(
+  List<SalesRow> rows, {
+  required RankBy by,
+  required String from,
+  required String to,
+}) {
+  final total = rows.fold(0, (s, r) => s + by.of(r));
+  return ReportTable(
+    title: '销售排行（按${by.label}）',
+    fileName: '销售排行_${from}_$to',
+    subtitle: ['$from 至 $to', '已扣除销售退货'],
+    columns: const [
+      ReportColumn('排名', kind: CellKind.integer, flex: 1),
+      ReportColumn('产品名称', flex: 4),
+      ReportColumn('规格', flex: 2),
+      ReportColumn('数量(个)', kind: CellKind.integer, flex: 2),
+      ReportColumn('金额', kind: CellKind.money, flex: 2),
+      ReportColumn('毛利', kind: CellKind.money, flex: 2),
+      ReportColumn('占比', kind: CellKind.integer, flex: 1),
+    ],
+    rows: [
+      for (var i = 0; i < rows.length; i++)
+        [
+          i + 1,
+          rows[i].product.name,
+          rows[i].product.spec ?? '',
+          rows[i].qty,
+          rows[i].amount,
+          rows[i].profit,
+          total == 0
+              ? ''
+              : '${(by.of(rows[i]) * 100 / total).toStringAsFixed(1)}%',
+        ],
+    ],
+    footer: [
+      '合计',
+      '',
+      '',
+      rows.fold<int>(0, (s, r) => s + r.qty),
+      rows.fold<int>(0, (s, r) => s + r.amount),
+      rows.fold<int>(0, (s, r) => s + r.profit),
+      '',
+    ],
+  );
+}
+
+/// 滞销商品
+ReportTable slowTable(
+  List<SlowRow> rows, {
+  required int days,
+  required String today,
+}) => ReportTable(
+  title: '滞销商品',
+  fileName: '滞销商品_$days天_$today',
+  subtitle: ['截至 $today', '有库存、$days 天以上没卖过的在售商品'],
+  columns: const [
+    ReportColumn('产品名称', flex: 4),
+    ReportColumn('规格', flex: 2),
+    ReportColumn('库存', flex: 2),
+    ReportColumn('最后卖出', flex: 2),
+    ReportColumn('未卖天数', kind: CellKind.integer, flex: 2),
+    ReportColumn('压货金额', kind: CellKind.money, flex: 2),
+  ],
+  rows: [
+    for (final r in rows)
+      [
+        r.product.name,
+        r.product.spec ?? '',
+        formatQty(r.qty, r.product.cartonQty),
+        r.lastSale ?? '从未卖出',
+        r.idleDays(today),
+        r.value,
+      ],
+  ],
+  footer: ['合计', '', '', '', '', rows.fold<int>(0, (s, r) => s + r.value)],
+);

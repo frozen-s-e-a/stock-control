@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../data/db_scope.dart';
 import '../data/docs.dart';
+import '../data/insights.dart';
 import '../data/reports.dart';
+import '../data/settings_store.dart';
 import '../export/report_table.dart';
 import '../export/tables.dart';
 import '../ui/theme.dart';
@@ -53,8 +55,8 @@ class ReportsPage extends StatefulWidget {
 
 class _ReportsPageState extends State<ReportsPage>
     with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 4, vsync: this);
-  final _holders = List.generate(4, (_) => _TableHolder());
+  late final _tabs = TabController(length: 6, vsync: this);
+  final _holders = List.generate(6, (_) => _TableHolder());
 
   @override
   void dispose() {
@@ -70,11 +72,15 @@ class _ReportsPageState extends State<ReportsPage>
         actions: _exportActions(context, () => _holders[_tabs.index].table),
         bottom: TabBar(
           controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: const [
             Tab(text: '结存'),
             Tab(text: '每日销售'),
             Tab(text: '客户汇总'),
             Tab(text: '进货记录'),
+            Tab(text: '排行'),
+            Tab(text: '临期'),
           ],
         ),
       ),
@@ -85,6 +91,8 @@ class _ReportsPageState extends State<ReportsPage>
           _DailySalesView(holder: _holders[1]),
           _CustomerSummaryView(holder: _holders[2]),
           _PurchaseView(holder: _holders[3]),
+          _RankingView(holder: _holders[4]),
+          _ExpiryView(holder: _holders[5]),
         ],
       ),
     );
@@ -894,6 +902,343 @@ class _PurchaseViewState extends State<_PurchaseView>
           },
         ),
       ],
+    );
+  }
+}
+
+/// 临期商品（从首页提醒进入）
+class ExpiryReportPage extends StatefulWidget {
+  const ExpiryReportPage({super.key});
+
+  @override
+  State<ExpiryReportPage> createState() => _ExpiryReportPageState();
+}
+
+class _ExpiryReportPageState extends State<ExpiryReportPage> {
+  final _holder = _TableHolder();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('临期商品'),
+      actions: _exportActions(context, () => _holder.table),
+    ),
+    body: _ExpiryView(holder: _holder),
+  );
+}
+
+// ───────────────────────── 排行 / 滞销 ─────────────────────────
+
+class _RankingView extends StatefulWidget {
+  const _RankingView({required this.holder});
+
+  final _TableHolder holder;
+
+  @override
+  State<_RankingView> createState() => _RankingViewState();
+}
+
+class _RankingViewState extends State<_RankingView>
+    with AutomaticKeepAliveClientMixin {
+  late final AppDatabase _db = DbScope.of(context);
+  bool _slow = false;
+  String _from = firstDayOfMonth(todayYmd());
+  String _to = todayYmd();
+  RankBy _by = RankBy.amount;
+  int _days = 60;
+  late Stream<List<SalesRow>> _sales = _db.watchSalesByProduct(
+    from: _from,
+    to: _to,
+  );
+  late Stream<List<SlowRow>> _slowRows = _db.watchSlowMoving(
+    today: todayYmd(),
+    days: _days,
+  );
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('畅销排行')),
+            ButtonSegment(value: true, label: Text('滞销商品')),
+          ],
+          selected: {_slow},
+          onSelectionChanged: (v) => setState(() => _slow = v.first),
+        ),
+        const SizedBox(height: 4),
+        if (_slow) ..._slowPart() else ..._rankPart(),
+      ],
+    );
+  }
+
+  List<Widget> _rankPart() => [
+    _RangeBar(
+      from: _from,
+      to: _to,
+      onChanged: (f, t) => setState(() {
+        _from = f;
+        _to = t;
+        _sales = _db.watchSalesByProduct(from: f, to: t);
+      }),
+    ),
+    Row(
+      children: [
+        const Text('按', style: TextStyle(color: AppColors.muted)),
+        const SizedBox(width: 8),
+        for (final b in RankBy.values)
+          FilterPill(
+            label: b.label,
+            selected: _by == b,
+            onTap: () => setState(() => _by = b),
+          ),
+      ],
+    ),
+    const SizedBox(height: 8),
+    StreamBuilder<List<SalesRow>>(
+      stream: _sales,
+      builder: (context, snap) {
+        final data = snap.data;
+        if (data == null) return const SizedBox(height: 80);
+        final rows = [...data]..sort((a, b) => _by.of(b).compareTo(_by.of(a)));
+        widget.holder.table = rankingTable(rows, by: _by, from: _from, to: _to);
+        if (rows.isEmpty) return const EmptyHint('这段时间没有销售');
+        final total = rows.fold<int>(0, (s, r) => s + _by.of(r));
+        return SectionCard(
+          child: Column(
+            children: [
+              _Header('商品', '数量', _by == RankBy.qty ? '占比' : _by.label),
+              for (var i = 0; i < rows.length; i++)
+                _ReportRow(
+                  title: '${i + 1}. ${rows[i].product.name}',
+                  subtitle: _by == RankBy.amount
+                      ? '毛利 ${formatYuanGrouped(rows[i].profit)}'
+                      : '金额 ${formatYuanGrouped(rows[i].amount)}',
+                  middle: formatQty(rows[i].qty, rows[i].product.cartonQty),
+                  right: _by == RankBy.qty
+                      ? (total == 0
+                            ? ''
+                            : '${(rows[i].qty * 100 / total).toStringAsFixed(1)}%')
+                      : formatYuanGrouped(_by.of(rows[i])),
+                  rightSub: _by == RankBy.qty || total == 0
+                      ? null
+                      : '占 ${(_by.of(rows[i]) * 100 / total).toStringAsFixed(1)}%',
+                  color: i < 3 ? AppColors.sale : null,
+                ),
+            ],
+          ),
+        );
+      },
+    ),
+  ];
+
+  List<Widget> _slowPart() {
+    final today = todayYmd();
+    return [
+      const SizedBox(height: 8),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final d in const [30, 60, 90, 180])
+              FilterPill(
+                label: '$d天没卖',
+                selected: _days == d,
+                onTap: () => setState(() {
+                  _days = d;
+                  _slowRows = _db.watchSlowMoving(today: today, days: d);
+                }),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      StreamBuilder<List<SlowRow>>(
+        stream: _slowRows,
+        builder: (context, snap) {
+          final rows = snap.data;
+          if (rows == null) return const SizedBox(height: 80);
+          widget.holder.table = slowTable(rows, days: _days, today: today);
+          if (rows.isEmpty) {
+            return EmptyHint('没有超过 $_days 天没卖的商品');
+          }
+          final value = rows.fold<int>(0, (s, r) => s + r.value);
+          return Column(
+            children: [
+              _stats([
+                StatTile(label: '滞销商品', value: '${rows.length} 种'),
+                StatTile(
+                  label: '压货金额（进价）',
+                  value: '¥${formatYuanGrouped(value)}',
+                  color: AppColors.danger,
+                ),
+              ]),
+              SectionCard(
+                child: Column(
+                  children: [
+                    const _Header('商品', '库存', '压货金额'),
+                    for (final r in rows)
+                      _ReportRow(
+                        title: r.product.name,
+                        subtitle: r.lastSale == null
+                            ? '从未卖出 · 入库 ${r.idleDays(today)} 天'
+                            : '最后卖出 ${shortDate(r.lastSale!)} · '
+                                  '${r.idleDays(today)} 天没卖',
+                        middle: formatQty(r.qty, r.product.cartonQty),
+                        right: formatYuanGrouped(r.value),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+}
+
+// ───────────────────────── 临期 ─────────────────────────
+
+class _ExpiryView extends StatefulWidget {
+  const _ExpiryView({required this.holder});
+
+  final _TableHolder holder;
+
+  @override
+  State<_ExpiryView> createState() => _ExpiryViewState();
+}
+
+class _ExpiryViewState extends State<_ExpiryView>
+    with AutomaticKeepAliveClientMixin {
+  late final AppDatabase _db = DbScope.of(context);
+  late final _settings = _db.watchSettings();
+  late final _batches = _db.watchExpiryBatches();
+  bool _alertOnly = true;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final today = todayYmd();
+    return StreamBuilder<Map<String, String>>(
+      stream: _settings,
+      builder: (context, ss) {
+        final warn = expiryWarnDays(ss.data ?? const {});
+        return StreamBuilder<List<ExpiryBatch>>(
+          stream: _batches,
+          builder: (context, snap) {
+            final all = snap.data;
+            final rows = all == null
+                ? null
+                : [
+                    for (final b in all)
+                      if (!_alertOnly || b.daysLeft(today) <= warn) b,
+                  ];
+            if (rows != null) {
+              widget.holder.table = expiryTable(
+                rows,
+                today: today,
+                warnDays: warn,
+                alertOnly: _alertOnly,
+              );
+            }
+            final expired =
+                all?.where((b) => b.daysLeft(today) < 0).length ?? 0;
+            final near =
+                all
+                    ?.where(
+                      (b) =>
+                          b.daysLeft(today) >= 0 && b.daysLeft(today) <= warn,
+                    )
+                    .length ??
+                0;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                Row(
+                  children: [
+                    FilterPill(
+                      label: '临期和过期',
+                      selected: _alertOnly,
+                      onTap: () => setState(() => _alertOnly = true),
+                    ),
+                    FilterPill(
+                      label: '全部批次',
+                      selected: !_alertOnly,
+                      onTap: () => setState(() => _alertOnly = false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _stats([
+                  StatTile(
+                    label: '已过期',
+                    value: '$expired 批',
+                    color: AppColors.danger,
+                  ),
+                  StatTile(
+                    label: '$warn 天内到期',
+                    value: '$near 批',
+                    color: AppColors.sale,
+                  ),
+                ]),
+                if (rows == null)
+                  const SizedBox(height: 80)
+                else if (rows.isEmpty)
+                  EmptyHint(
+                    all!.isEmpty
+                        ? '还没有填过到期日的库存\n进货时在数量下面填「到期日」，这里就会显示'
+                        : '没有 $warn 天内到期的商品',
+                    icon: Icons.event_available_outlined,
+                  )
+                else
+                  SectionCard(
+                    child: Column(
+                      children: [
+                        const _Header('商品', '剩余', '到期'),
+                        for (final b in rows)
+                          _ReportRow(
+                            title: b.product.name,
+                            subtitle:
+                                '到期 ${b.expiryDate} · 入库 ${shortDate(b.inDate)}',
+                            middle: formatQty(b.qty, b.product.cartonQty),
+                            right: b.daysLeft(today) < 0
+                                ? '过期${-b.daysLeft(today)}天'
+                                : '剩${b.daysLeft(today)}天',
+                            color: b.daysLeft(today) < 0
+                                ? AppColors.danger
+                                : (b.daysLeft(today) <= warn
+                                      ? AppColors.sale
+                                      : null),
+                          ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    '提前 $warn 天提醒，可在「设置」里修改。'
+                    '每批剩余数量按先进先出估算（先卖早进的货）。',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

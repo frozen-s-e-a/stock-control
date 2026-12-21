@@ -6,6 +6,7 @@ import '../ui/theme.dart';
 import '../util/format.dart';
 import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
+import 'import_page.dart';
 import 'product_edit_page.dart';
 import 'scan_page.dart';
 
@@ -76,6 +77,20 @@ class _ProductListPageState extends State<ProductListPage> {
             tooltip: '扫码查找',
             icon: const Icon(Icons.qr_code_scanner),
             onPressed: _scan,
+          ),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            onSelected: (v) => v == 'import'
+                ? Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ImportProductsPage(),
+                    ),
+                  )
+                : exportProducts(context),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'import', child: Text('从 Excel 导入商品')),
+              PopupMenuItem(value: 'export', child: Text('导出商品资料')),
+            ],
           ),
         ],
       ),
