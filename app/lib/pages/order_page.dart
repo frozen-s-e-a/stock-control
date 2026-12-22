@@ -70,8 +70,9 @@ class _OrderPageState extends State<OrderPage> with WidgetsBindingObserver {
   /// 点开的那一行
   String? _openId;
 
-  /// 明确选了散客
-  bool _walkIn = false;
+  /// 明确选了散客；改单、照着再开时，原来就是散客的不再问
+  late bool _walkIn =
+      _type.saleSide && widget.lines.isNotEmpty && widget.customer == null;
   bool _ready = false;
   bool _saving = false;
   bool _closing = false;
@@ -267,6 +268,9 @@ class _OrderPageState extends State<OrderPage> with WidgetsBindingObserver {
       ),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
+    // 里面可能有刚新建的商品，库存重读一遍
+    await _loadBook();
+    if (!mounted) return;
     setState(() {
       for (final p in picked) {
         _addTo(p.product, carton: p.byCarton, n: p.count);
@@ -306,9 +310,9 @@ class _OrderPageState extends State<OrderPage> with WidgetsBindingObserver {
       context,
       ProductEditPage(initialBarcode: barcode),
     );
-    if (p != null && mounted) {
-      setState(() => _addTo(p, carton: _addsCarton(p)));
-    }
+    if (p == null || !mounted) return;
+    await _loadBook();
+    if (mounted) setState(() => _addTo(p, carton: _addsCarton(p)));
   }
 
   Future<void> _pickPartner() async {
@@ -436,12 +440,21 @@ class _OrderPageState extends State<OrderPage> with WidgetsBindingObserver {
     }
   }
 
-  /// 这次的进价和商品资料里的不一样的
-  List<PriceChange> _changedPrices() => [
-    for (final l in _lines)
-      if (l.price > 0 && l.price != l.product.purchasePrice)
-        PriceChange(l.product, l.price),
-  ];
+  /// 这次的进价和商品资料里的不一样的。改旧单时，只算这次动过价的，
+  /// 免得问要不要改回很久以前的价。
+  List<PriceChange> _changedPrices() {
+    final before = {
+      for (final l in widget.editing?.lines ?? const <DocLineDetail>[])
+        l.product.id: l.line.unitPrice,
+    };
+    return [
+      for (final l in _lines)
+        if (l.price > 0 &&
+            l.price != l.product.purchasePrice &&
+            l.price != before[l.product.id])
+          PriceChange(l.product, l.price),
+    ];
+  }
 
   // ───────────── 离开 ─────────────
 

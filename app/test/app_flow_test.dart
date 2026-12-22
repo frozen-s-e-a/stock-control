@@ -221,6 +221,15 @@ void main() {
     expect(find.byType(DocPage), findsOneWidget);
     expect(find.text('散客'), findsOneWidget);
     expect(await stockOf(tester, s.vc), 0);
+
+    // 改散客的单，不再问选不选客户
+    await tapText(tester, '更多');
+    await tapText(tester, '改这张单');
+    await tapText(tester, '维生素C咀嚼片');
+    await tap(tester, find.bySemanticsLabel('减一'));
+    await tap(tester, find.byKey(const ValueKey('save-doc')));
+    expect(find.text('改好了'), findsOneWidget);
+    expect(await stockOf(tester, s.vc), 1);
   });
 
   testWidgets('单开到一半退出来：留着，首页提醒，点进去接着开', (tester) async {
@@ -252,7 +261,9 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('new-sale')));
     await tapText(tester, '加商品');
     await tapText(tester, '深海鱼油软胶囊');
-    await tap(tester, find.byKey(const ValueKey('add-done')));
+    // 点过以后按手机的返回键，也算加上了
+    await back(tester);
+    expect(find.text('一共 1 种 1 个'), findsOneWidget);
     await back(tester);
     await open(tester, ProductPage(productId: s.toothpaste));
     await tapText(tester, '卖货');
@@ -339,6 +350,19 @@ void main() {
     expect(find.text('进价变了'), findsOneWidget);
     expect(find.text('15.00 → 16.00'), findsOneWidget);
     await tapText(tester, '改成新的');
+    // 再改月初那张旧进货单（当时 15 元）的数量，不会问要不要改回旧价
+    final oldDoc = (await real(
+      tester,
+      () => db.watchDocs(types: {DocType.purchase}).first,
+    )).last.doc;
+    await open(tester, DocPage(docId: oldDoc.id));
+    await tapText(tester, '更多');
+    await tapText(tester, '改这张单');
+    await tapText(tester, '维生素C咀嚼片');
+    await tap(tester, find.bySemanticsLabel('加一'));
+    await tap(tester, find.byKey(const ValueKey('save-doc')));
+    expect(find.text('改好了'), findsOneWidget);
+    expect(find.text('进价变了'), findsNothing);
     final p = await real(
       tester,
       () => (db.select(

@@ -44,11 +44,16 @@ class _AddProductsPageState extends State<AddProductsPage> {
 
   /// 按点的先后排
   final _picked = <String, PickedProduct>{};
+
+  /// 在这一页里刚新建的商品的库存
+  final _freshStock = <String, int>{};
   late final Map<String, int> _rank = {
     for (final (i, id) in widget.book.frequent.indexed) id: i,
   };
 
   PriceBook get _book => widget.book;
+
+  int _stockOf(Product p) => _freshStock[p.id] ?? _book.stockOf(p);
 
   Stream<List<ProductWithStock>> _watch() =>
       _db.watchProducts(categoryId: _categoryId, query: _search.text);
@@ -67,7 +72,7 @@ class _AddProductsPageState extends State<AddProductsPage> {
       setState(() => now.count += n);
       return;
     }
-    final stock = _book.stockOf(p);
+    final stock = _stockOf(p);
     final byCarton =
         carton ??
         (p.cartonQty > 1 &&
@@ -120,6 +125,8 @@ class _AddProductsPageState extends State<AddProductsPage> {
       ),
     );
     if (p == null || !mounted) return;
+    _freshStock[p.id] = await _db.productStock(p.id);
+    if (!mounted) return;
     _search.clear();
     _add(p);
     _refilter();
@@ -152,56 +159,63 @@ class _AddProductsPageState extends State<AddProductsPage> {
   @override
   Widget build(BuildContext context) {
     final n = _picked.length;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 14),
-            SearchLine(
-              controller: _search,
-              hint: '搜名字，或扫条码',
-              onChanged: (_) => _refilter(),
-              onScan: _scan,
-            ),
-            Expanded(
-              child: StreamBuilder<List<ProductWithStock>>(
-                stream: _products,
-                builder: (context, snap) {
-                  final list = snap.data == null ? null : _sorted(snap.data!);
-                  if (list == null) return const SizedBox.shrink();
-                  final q = _search.text.trim();
-                  if (list.isEmpty) {
-                    return ListView(
-                      children: [
-                        if (q.isEmpty) _head(),
-                        EmptyNote(
-                          q.isEmpty ? '这里还没有商品' : '没有「$q」',
-                          action: q.isEmpty ? '新建一个' : '新建这个商品',
-                          onAction: () => _create(q),
-                        ),
-                      ],
-                    );
-                  }
-                  return ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    itemCount: list.length + 1,
-                    itemBuilder: (context, i) =>
-                        i == 0 ? _head() : _row(list[i - 1].product),
-                  );
-                },
+    return PopScope(
+      // 点过的都算数：按返回和按下面的按钮一样
+      canPop: n == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 14),
+              SearchLine(
+                controller: _search,
+                hint: '搜名字，或扫条码',
+                onChanged: (_) => _refilter(),
+                onScan: _scan,
               ),
-            ),
-          ],
+              Expanded(
+                child: StreamBuilder<List<ProductWithStock>>(
+                  stream: _products,
+                  builder: (context, snap) {
+                    final list = snap.data == null ? null : _sorted(snap.data!);
+                    if (list == null) return const SizedBox.shrink();
+                    final q = _search.text.trim();
+                    if (list.isEmpty) {
+                      return ListView(
+                        children: [
+                          if (q.isEmpty) _head(),
+                          EmptyNote(
+                            q.isEmpty ? '这里还没有商品' : '没有「$q」',
+                            action: q.isEmpty ? '新建一个' : '新建这个商品',
+                            onAction: () => _create(q),
+                          ),
+                        ],
+                      );
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      itemCount: list.length + 1,
+                      itemBuilder: (context, i) =>
+                          i == 0 ? _head() : _row(list[i - 1].product),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-      bottomNavigationBar: BottomPanel(
-        child: PaperButton(
-          n == 0 ? '返回' : '加上这 $n 种',
-          key: const ValueKey('add-done'),
-          main: n > 0,
-          onTap: _finish,
+        bottomNavigationBar: BottomPanel(
+          child: PaperButton(
+            n == 0 ? '返回' : '加上这 $n 种',
+            key: const ValueKey('add-done'),
+            main: n > 0,
+            onTap: _finish,
+          ),
         ),
       ),
     );
@@ -232,7 +246,7 @@ class _AddProductsPageState extends State<AddProductsPage> {
 
   Widget _row(Product p) {
     final picked = _picked[p.id];
-    final stock = _book.stockOf(p);
+    final stock = _stockOf(p);
     final out = stock <= 0;
     final already = widget.onOrder[p.id];
     final last = _book.lastPrices[p.id];

@@ -158,15 +158,16 @@ class _MonthLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 搜索结果里没有合计，只写是几月
     final t = totals;
-    if (t == null) return const SizedBox.shrink();
     return Gutter(
       top: first ? 0 : 34,
       child: Text(
         [
           monthText(month, today: today),
-          '卖 ${formatWholeYuan(t.sales)}',
-          if (t.purchases != 0) '进 ${formatWholeYuan(t.purchases)}',
+          if (t != null) '卖 ${formatWholeYuan(t.sales)}',
+          if (t != null && t.purchases != 0)
+            '进 ${formatWholeYuan(t.purchases)}',
         ].join('，'),
         style: AppText.note.copyWith(fontFeatures: tabular),
       ),
@@ -446,6 +447,7 @@ class _DocSearchPageState extends State<DocSearchPage> {
                 docs: docs,
                 head: Gutter(
                   top: 4,
+                  bottom: 14,
                   child: Text('${docs.length} 张', style: AppText.note),
                 ),
               );
