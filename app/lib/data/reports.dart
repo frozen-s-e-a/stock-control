@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 
+import '../util/format.dart';
 import 'database.dart';
-import 'docs.dart';
 
 /// 结存报表的一行
 class StockRow {
@@ -47,19 +47,80 @@ class SalesTotals {
   int get profit => amount - cost;
 }
 
+/// 某一天（或某个月）的进出账
+class PeriodTotals {
+  const PeriodTotals(
+    this.period, {
+    this.sales = 0,
+    this.cost = 0,
+    this.docCount = 0,
+    this.purchases = 0,
+  });
+
+  /// 2026-12-20 或 2026-12
+  final String period;
+
+  /// 卖了多少（扣掉退货）
+  final int sales;
+  final int cost;
+
+  /// 销售单数（不含退货单）
+  final int docCount;
+
+  /// 进了多少（扣掉退给供应商的）
+  final int purchases;
+
+  int get profit => sales - cost;
+}
+
+/// 某段时间一个客户买了多少；[customer] 为空是散客
+class CustomerTotals {
+  const CustomerTotals({
+    this.customer,
+    required this.amount,
+    required this.cost,
+    required this.docCount,
+  });
+
+  final Customer? customer;
+  final int amount;
+  final int cost;
+  final int docCount;
+
+  int get profit => amount - cost;
+}
+
+/// 某个客户买某个商品的数量和金额（导出「每个客户拿了什么货」用）
+class CustomerProductRow {
+  const CustomerProductRow({
+    this.customerName,
+    required this.product,
+    required this.qty,
+    required this.amount,
+  });
+
+  final String? customerName;
+  final Product product;
+  final int qty;
+  final int amount;
+}
+
 /// 进货记录的一行
 class PurchaseRow {
   const PurchaseRow({
+    required this.docId,
     required this.date,
     required this.docNo,
     required this.product,
     required this.qty,
     required this.unitPrice,
     required this.amount,
+    this.supplierId,
     this.supplierName,
     required this.isReturn,
   });
 
+  final String docId;
   final String date;
   final String docNo;
   final Product product;
@@ -68,24 +129,9 @@ class PurchaseRow {
   final int qty;
   final int unitPrice;
   final int amount;
+  final String? supplierId;
   final String? supplierName;
   final bool isReturn;
-}
-
-class Dashboard {
-  const Dashboard({
-    required this.sales,
-    required this.purchaseAmount,
-    required this.warnings,
-  });
-
-  final SalesTotals sales;
-
-  /// 今日进货金额（扣除进货退货）
-  final int purchaseAmount;
-
-  /// 需要补货的商品（在售、库存为 0 或低于预警）
-  final List<StockRow> warnings;
 }
 
 extension ReportQueries on AppDatabase {
@@ -203,11 +249,12 @@ extension ReportQueries on AppDatabase {
   Stream<List<PurchaseRow>> watchPurchases({
     required String from,
     required String to,
+    String? supplierId,
   }) {
     return customSelect(
       '''
-      SELECT p.*, d.doc_date AS d_date, d.doc_no AS d_no, d.doc_type AS d_type,
-             s.name AS s_name, l.qty AS l_qty, l.unit_price AS l_price, l.amount AS l_amount
+      SELECT p.*, d.id AS d_id, d.doc_date AS d_date, d.doc_no AS d_no,
+             d.doc_type AS d_type, d.supplier_id AS s_id, s.name AS s_name, l.qty AS l_qty, l.unit_price AS l_price, l.amount AS l_amount
       FROM doc_line l
       JOIN doc d ON d.id = l.doc_id
       JOIN product p ON p.id = l.product_id
@@ -215,9 +262,14 @@ extension ReportQueries on AppDatabase {
       WHERE l.deleted = 0 AND d.deleted = 0
         AND d.doc_type IN ('purchase', 'purchase_return')
         AND d.doc_date BETWEEN ? AND ?
-      ORDER BY d.doc_date DESC, d.created_at DESC, l.line_no
+        ${supplierId == null ? '' : 'AND d.supplier_id = ?'}
+      ORDER BY d.doc_date DESC, d.created_at DESC, d.rowid DESC, l.line_no
       ''',
-      variables: [Variable.withString(from), Variable.withString(to)],
+      variables: [
+        Variable.withString(from),
+        Variable.withString(to),
+        if (supplierId != null) Variable.withString(supplierId),
+      ],
       readsFrom: {..._reads, suppliers},
     ).watch().map(
       (rows) => [
@@ -226,12 +278,14 @@ extension ReportQueries on AppDatabase {
             final isReturn = r.read<String>('d_type') == 'purchase_return';
             final sign = isReturn ? -1 : 1;
             return PurchaseRow(
+              docId: r.read<String>('d_id'),
               date: r.read<String>('d_date'),
               docNo: r.read<String>('d_no'),
               product: products.map(r.data),
               qty: sign * r.read<int>('l_qty'),
               unitPrice: r.read<int>('l_price'),
               amount: sign * r.read<int>('l_amount'),
+              supplierId: r.readNullable<String>('s_id'),
               supplierName: r.readNullable<String>('s_name'),
               isReturn: isReturn,
             );
@@ -240,31 +294,128 @@ extension ReportQueries on AppDatabase {
     );
   }
 
-  /// 首页数据
-  Stream<Dashboard> watchDashboard(String today) {
-    final sales = watchSalesTotals(from: today, to: today);
-    return sales.asyncMap((s) async {
-      final p = await customSelect(
-        '''
-        SELECT COALESCE(SUM(CASE doc_type WHEN 'purchase' THEN amount ELSE -amount END), 0) AS a
-        FROM v_stock_move WHERE doc_date = ?
-          AND doc_type IN ('purchase', 'purchase_return')
-        ''',
-        variables: [Variable.withString(today)],
-      ).getSingle();
-      final stock = await watchStock().first;
-      return Dashboard(
-        sales: s,
-        purchaseAmount: p.read<int>('a'),
-        warnings: [
-          for (final r in stock)
-            if (r.product.active && r.low) r,
-        ]..sort((a, b) => a.qty.compareTo(b.qty)),
-      );
+  /// 每天的进出账（没有单据的日子不返回）
+  Stream<List<PeriodTotals>> watchDayTotals({
+    required String from,
+    required String to,
+  }) => _periodTotals('doc_date', from: from, to: to);
+
+  /// 每个月的进出账，新的在前
+  Stream<List<PeriodTotals>> watchMonthTotals() =>
+      _periodTotals('substr(doc_date, 1, 7)')
+          .map((list) => list.reversed.toList());
+
+  /// 从 [today] 往前数 7 天，每天一条，没单据的补 0，今天在最后
+  Stream<List<PeriodTotals>> watchWeek(String today) {
+    final days = [for (var i = 6; i >= 0; i--) addDays(today, -i)];
+    return watchDayTotals(from: days.first, to: today).map((list) {
+      final byDay = {for (final t in list) t.period: t};
+      return [for (final d in days) byDay[d] ?? PeriodTotals(d)];
     });
   }
 
-  /// 最近单据
-  Stream<List<DocSummary>> watchRecentDocs({int limit = 5}) =>
-      watchDocs(limit: limit);
+  Stream<List<PeriodTotals>> _periodTotals(
+    String period, {
+    String? from,
+    String? to,
+  }) {
+    return customSelect(
+      '''
+      SELECT $period AS period,
+        SUM(CASE doc_type WHEN 'sale' THEN amount
+                          WHEN 'sale_return' THEN -amount ELSE 0 END) AS sales,
+        SUM(CASE doc_type WHEN 'sale' THEN qty * cost_price
+                          WHEN 'sale_return' THEN -qty * cost_price ELSE 0 END) AS cost,
+        COUNT(DISTINCT CASE doc_type WHEN 'sale' THEN doc_id END) AS n,
+        SUM(CASE doc_type WHEN 'purchase' THEN amount
+                          WHEN 'purchase_return' THEN -amount ELSE 0 END) AS buys
+      FROM v_stock_move
+      ${from == null ? '' : 'WHERE doc_date BETWEEN ? AND ?'}
+      GROUP BY 1 ORDER BY 1
+      ''',
+      variables: [
+        if (from != null) ...[
+          Variable.withString(from),
+          Variable.withString(to!),
+        ],
+      ],
+      readsFrom: _reads,
+    ).watch().map(
+      (rows) => [
+        for (final r in rows)
+          PeriodTotals(
+            r.read<String>('period'),
+            sales: r.read<int>('sales'),
+            cost: r.read<int>('cost'),
+            docCount: r.read<int>('n'),
+            purchases: r.read<int>('buys'),
+          ),
+      ],
+    );
+  }
+
+  /// 这段时间每个客户买了多少，买得多的在前
+  Stream<List<CustomerTotals>> watchCustomerTotals({
+    required String from,
+    required String to,
+  }) {
+    return customSelect(
+      '''
+      SELECT c.*, m.customer_id AS cid,
+        SUM(CASE m.doc_type WHEN 'sale' THEN m.amount ELSE -m.amount END) AS amt,
+        SUM(CASE m.doc_type WHEN 'sale' THEN m.qty * m.cost_price
+                            ELSE -m.qty * m.cost_price END) AS cost,
+        COUNT(DISTINCT CASE m.doc_type WHEN 'sale' THEN m.doc_id END) AS n
+      FROM v_stock_move m LEFT JOIN customer c ON c.id = m.customer_id
+      WHERE m.doc_type IN ('sale', 'sale_return') AND m.doc_date BETWEEN ? AND ?
+      GROUP BY m.customer_id
+      ORDER BY amt DESC, c.name COLLATE NOCASE
+      ''',
+      variables: [Variable.withString(from), Variable.withString(to)],
+      readsFrom: {..._reads, customers},
+    ).watch().map(
+      (rows) => [
+        for (final r in rows)
+          CustomerTotals(
+            customer: r.readNullable<String>('cid') == null
+                ? null
+                : customers.map(r.data),
+            amount: r.read<int>('amt'),
+            cost: r.read<int>('cost'),
+            docCount: r.read<int>('n'),
+          ),
+      ],
+    );
+  }
+
+  /// 每个客户各拿了什么货（减退货），按客户、金额排
+  Future<List<CustomerProductRow>> customerProducts({
+    required String from,
+    required String to,
+  }) async {
+    final rows = await customSelect(
+      '''
+      SELECT p.*, c.name AS c_name,
+        SUM(CASE m.doc_type WHEN 'sale' THEN m.qty ELSE -m.qty END) AS q,
+        SUM(CASE m.doc_type WHEN 'sale' THEN m.amount ELSE -m.amount END) AS amt
+      FROM v_stock_move m
+      JOIN product p ON p.id = m.product_id
+      LEFT JOIN customer c ON c.id = m.customer_id
+      WHERE m.doc_type IN ('sale', 'sale_return') AND m.doc_date BETWEEN ? AND ?
+      GROUP BY m.customer_id, p.id
+      ORDER BY c.name IS NULL, c.name COLLATE NOCASE, amt DESC
+      ''',
+      variables: [Variable.withString(from), Variable.withString(to)],
+      readsFrom: {..._reads, customers},
+    ).get();
+    return [
+      for (final r in rows)
+        CustomerProductRow(
+          customerName: r.readNullable<String>('c_name'),
+          product: products.map(r.data),
+          qty: r.read<int>('q'),
+          amount: r.read<int>('amt'),
+        ),
+    ];
+  }
 }

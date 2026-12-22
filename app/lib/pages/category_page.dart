@@ -2,8 +2,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
 import '../data/db_scope.dart';
-import '../widgets/dialogs.dart';
+import '../ui/kit.dart';
+import '../ui/sheets.dart';
 
+/// 新建分类，返回新分类的 id；取消或重名返回 null
+Future<String?> addCategory(BuildContext context) async {
+  final db = DbScope.of(context);
+  final name = await promptText(context, title: '新分类', hint: '如 保健品');
+  if (name == null || !context.mounted) return null;
+  if (!await runGuarded(context, () => db.addCategory(name))) return null;
+  final all = await db.watchCategories().first;
+  return all.where((c) => c.name == name).map((c) => c.id).firstOrNull;
+}
+
+/// 商品分类
 class CategoryPage extends StatefulWidget {
   const CategoryPage({super.key});
 
@@ -16,72 +28,67 @@ class _CategoryPageState extends State<CategoryPage> {
   late final _categories = _db.watchCategories();
   late final _counts = _db.watchCategoryProductCounts();
 
-  Future<void> _add() async {
-    final name = await promptText(context, title: '新增分类', label: '分类名称');
-    if (name == null || !mounted) return;
-    await runGuarded(context, () => _db.addCategory(name));
-  }
-
-  Future<void> _rename(Category c) async {
-    final name = await promptText(
+  Future<void> _open(Category c, int count) async {
+    final v = await choose<String>(
       context,
-      title: '修改分类',
-      label: '分类名称',
-      initial: c.name,
+      title: c.name,
+      items: [
+        const Choice('rename', '改名'),
+        Choice(
+          'delete',
+          '删掉',
+          side: count > 0 ? '里面还有 $count 种' : null,
+          warn: true,
+        ),
+      ],
     );
+    if (v == null || !mounted) return;
+    if (v == 'delete') {
+      await runGuarded(context, () => _db.deleteCategory(c.id));
+      return;
+    }
+    final name = await promptText(context, title: '改分类名', initial: c.name);
     if (name == null || name == c.name || !mounted) return;
     await runGuarded(context, () => _db.renameCategory(c.id, name));
   }
 
-  Future<void> _delete(Category c) async {
-    final ok = await confirm(context, '删除分类「${c.name}」？');
-    if (!ok || !mounted) return;
-    await runGuarded(context, () => _db.deleteCategory(c.id));
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('分类管理')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
-        icon: const Icon(Icons.add),
-        label: const Text('新增分类'),
+  Widget build(BuildContext context) => Paper(
+    header: const PageHeader(),
+    child: StreamBuilder<Map<String, int>>(
+      stream: _counts,
+      builder: (context, countSnap) => StreamBuilder<List<Category>>(
+        stream: _categories,
+        builder: (context, snap) {
+          final list = snap.data;
+          if (list == null) return const SizedBox.shrink();
+          final counts = countSnap.data ?? const {};
+          return ListView(
+            padding: EdgeInsets.only(
+              top: 8,
+              bottom: 24 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
+            children: [
+              const Gutter(
+                bottom: 14,
+                child: Text('商品分类', style: AppText.title),
+              ),
+              for (final c in list)
+                LinkRow(
+                  title: c.name,
+                  side: '${counts[c.id] ?? 0} 种',
+                  onTap: () => _open(c, counts[c.id] ?? 0),
+                ),
+              LinkRow(
+                title: '加分类',
+                titleColor: AppColors.blue,
+                divider: false,
+                onTap: () => addCategory(context),
+              ),
+            ],
+          );
+        },
       ),
-      body: StreamBuilder<Map<String, int>>(
-        stream: _counts,
-        builder: (context, countSnap) => StreamBuilder<List<Category>>(
-          stream: _categories,
-          builder: (context, snap) {
-            final list = snap.data;
-            if (list == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (list.isEmpty) {
-              return const Center(child: Text('还没有分类，点右下角新增'));
-            }
-            final counts = countSnap.data ?? const {};
-            return ListView.separated(
-              padding: const EdgeInsets.only(bottom: 88),
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, i) {
-                final c = list[i];
-                return ListTile(
-                  title: Text(c.name),
-                  subtitle: Text('${counts[c.id] ?? 0} 个产品'),
-                  onTap: () => _rename(c),
-                  trailing: IconButton(
-                    tooltip: '删除',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _delete(c),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }

@@ -70,6 +70,16 @@ bool backupDue(Map<String, String> settings, DateTime now) {
   return last == null || now.difference(last).inDays >= days;
 }
 
+/// 没设置过时，提前 90 天提醒到期
+const defaultExpiryWarnDays = 90;
+
 /// 临期提醒天数
 int expiryWarnDays(Map<String, String> settings) =>
-    int.tryParse(settings[SettingKeys.expiryWarnDays] ?? '') ?? 90;
+    int.tryParse(settings[SettingKeys.expiryWarnDays] ?? '') ??
+    defaultExpiryWarnDays;
+
+/// 离上次备份几天；没备份过为 null
+int? daysSinceBackup(Map<String, String> settings, DateTime now) {
+  final last = DateTime.tryParse(settings[SettingKeys.lastBackupAt] ?? '');
+  return last == null ? null : now.difference(last).inDays;
+}

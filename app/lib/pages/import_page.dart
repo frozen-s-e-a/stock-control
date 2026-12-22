@@ -4,29 +4,28 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../data/db_scope.dart';
 import '../services/product_import.dart';
-import '../ui/theme.dart';
+import '../ui/export_sheet.dart';
+import '../ui/kit.dart';
+import '../ui/sheets.dart';
 import '../util/format.dart';
-import '../widgets/common.dart';
-import '../widgets/dialogs.dart';
-import '../widgets/export_actions.dart';
 
-/// 导出现有商品资料（改完可以再导入）
+/// 导出现有的商品资料，改完可以再导入
 Future<void> exportProducts(BuildContext context) async {
   final db = DbScope.of(context);
   final list = await db.watchProducts().first;
   final cats = await db.watchCategories().first;
   if (!context.mounted) return;
   if (list.isEmpty) {
-    showMessage(context, '还没有商品');
+    toast(context, '还没有商品');
     return;
   }
-  await showExcelActions(
+  await showExcelSheet(
     context,
     productsExportTable(list, {for (final c in cats) c.id: c.name}),
   );
 }
 
-/// 从 Excel 批量导入商品
+/// 用 Excel 批量导入商品、导出商品
 class ImportProductsPage extends StatefulWidget {
   const ImportProductsPage({super.key, this.initialPlan, this.fileName});
 
@@ -47,7 +46,7 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
 
   Future<void> _pick() async {
     final f = await FilePicker.pickFile(
-      dialogTitle: '选择 Excel 文件',
+      dialogTitle: '选 Excel 文件',
       type: FileType.custom,
       allowedExtensions: const ['xlsx'],
     );
@@ -58,16 +57,17 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
       final plan = await _db.planImport(parseProductRows(rows));
       if (!mounted) return;
       if (plan.items.isEmpty) {
-        showMessage(context, '表头下面没有数据');
+        toast(context, '表头下面没有内容');
+        return;
       }
       setState(() {
         _plan = plan;
         _fileName = f.name;
       });
     } on BusinessException catch (e) {
-      if (mounted) showMessage(context, e.message);
+      if (mounted) toast(context, e.message);
     } catch (e) {
-      if (mounted) showMessage(context, '读取失败：$e');
+      if (mounted) toast(context, '读不了这个文件：$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -83,10 +83,6 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
   Future<void> _import() async {
     final plan = _plan!;
     final n = _willImport;
-    if (n == 0) {
-      showMessage(context, '没有可以导入的商品');
-      return;
-    }
     final stockN = plan.items
         .where(
           (i) =>
@@ -95,27 +91,31 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
         )
         .where((i) => i.targetStock != null && i.targetStock != i.currentStock)
         .length;
-    if (!await confirm(
+    if (!await ask(
       context,
-      '导入 $n 种商品'
-      '${stockN > 0 ? '，并把其中 $stockN 种的库存调成表格里的数（生成一张盘点调整单）' : ''}。'
-      '\n确定吗？',
-      okText: '导入',
+      '导入 $n 种商品？',
+      detail: stockN > 0 ? '其中 $stockN 种的库存会改成表格里的数，单据里会多一张盘点单。' : null,
+      ok: '导入',
+      cancel: '再看看',
     )) {
       return;
     }
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final r = await _db.applyImport(plan, updateExisting: _updateExisting);
       if (!mounted) return;
-      showMessage(
+      toast(
         context,
-        '新增 ${r.added} 种，更新 ${r.updated} 种'
-        '${r.stockChanged > 0 ? '，调整库存 ${r.stockChanged} 种' : ''}',
+        [
+          if (r.added > 0) '新加 ${r.added} 种',
+          if (r.updated > 0) '更新 ${r.updated} 种',
+          if (r.stockChanged > 0) '改了 ${r.stockChanged} 种的库存',
+        ].join('，'),
       );
       Navigator.pop(context);
     } on BusinessException catch (e) {
-      if (mounted) showMessage(context, '导入失败：${e.message}');
+      if (mounted) toast(context, '没导入：${e.message}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -124,201 +124,133 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
   @override
   Widget build(BuildContext context) {
     final plan = _plan;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Excel 导入商品')),
-      body: AbsorbPointer(
-        absorbing: _busy,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            SectionCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '1. 下载模板，或导出现有商品\n'
-                    '2. 在电脑 Excel 或手机 WPS 里填好，第一行是表头\n'
-                    '3. 选择填好的文件，确认后导入',
-                    style: TextStyle(height: 1.6),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    '条形码相同（没有条形码时名称相同）的算同一个商品，会更新它的资料。'
-                    '表格里空着的格子不会改动原来的内容。',
-                    style: TextStyle(fontSize: 13, color: AppColors.muted),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: pillButton(AppColors.primary, outlined: true),
-                          onPressed: () =>
-                              showExcelActions(context, productTemplateTable()),
-                          child: const Text('下载模板'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton(
-                          style: pillButton(AppColors.primary, outlined: true),
-                          onPressed: () => exportProducts(context),
-                          child: const Text('导出现有商品'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton.icon(
-                    style: pillButton(AppColors.primary),
-                    onPressed: _pick,
-                    icon: const Icon(Icons.upload_file),
-                    label: Text(plan == null ? '选择 Excel 文件' : '重新选择文件'),
-                  ),
-                ],
-              ),
-            ),
-            if (plan != null) ...[
-              GroupLabel(_fileName ?? '导入预览'),
-              Row(
-                children: [
-                  Expanded(
-                    child: StatTile(
-                      label: '新增',
-                      value: '${plan.count(ImportAction.add)} 种',
-                      color: AppColors.ok,
-                    ),
-                  ),
-                  Expanded(
-                    child: StatTile(
-                      label: '已有（更新）',
-                      value: '${plan.count(ImportAction.update)} 种',
-                      color: AppColors.primaryInk,
-                    ),
-                  ),
-                  Expanded(
-                    child: StatTile(
-                      label: '有问题',
-                      value: '${plan.count(ImportAction.error)} 行',
-                      color: AppColors.danger,
-                    ),
-                  ),
-                ],
-              ),
-              if (plan.count(ImportAction.update) > 0)
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  title: const Text('已有的商品用表格内容更新'),
-                  subtitle: Text(_updateExisting ? '会更新' : '跳过已有商品，只新增'),
-                  value: _updateExisting,
-                  onChanged: (v) => setState(() => _updateExisting = v),
-                ),
-              if (plan.hasStock)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(4, 4, 4, 8),
-                  child: Text(
-                    '表格里有「库存」列：填了库存的商品，导入后库存会调成表格里的数'
-                    '（生成一张盘点调整单，可以在单据里查到）。',
-                    style: TextStyle(fontSize: 13, color: AppColors.muted),
-                  ),
-                ),
-              SectionCard(
-                child: Column(
-                  children: [
-                    for (final item in plan.items) _ItemRow(item: item),
-                  ],
-                ),
-              ),
-            ],
-          ],
+    return AbsorbPointer(
+      absorbing: _busy,
+      child: Paper(
+        header: PageHeader(
+          actions: [if (plan != null) TextTap('换个文件', onTap: _pick)],
         ),
+        bottom: BottomPanel(
+          child: plan == null
+              ? PaperButton(
+                  _busy ? '正在读…' : '选 Excel 文件',
+                  main: true,
+                  onTap: _busy ? null : _pick,
+                )
+              : PaperButton(
+                  _willImport == 0 ? '没有能导入的' : '导入 $_willImport 种',
+                  key: const ValueKey('do-import'),
+                  main: true,
+                  onTap: _busy || _willImport == 0 ? null : _import,
+                ),
+        ),
+        child: plan == null ? _intro() : _preview(plan),
       ),
-      bottomNavigationBar: plan == null
-          ? null
-          : BottomBar(
-              child: FilledButton(
-                key: const ValueKey('do-import'),
-                style: pillButton(AppColors.primary),
-                onPressed: _busy || _willImport == 0 ? null : _import,
-                child: Text('导入 $_willImport 种商品'),
-              ),
-            ),
     );
   }
-}
 
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({required this.item});
-
-  final ImportItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = item.row;
-    final (label, color, bg) = switch (item.action) {
-      ImportAction.add => ('新增', AppColors.ok, AppColors.okSoft),
-      ImportAction.update => (
-        '更新',
-        AppColors.primaryInk,
-        AppColors.primarySoft,
+  Widget _intro() => ListView(
+    padding: const EdgeInsets.only(top: 8, bottom: 24),
+    children: [
+      const Gutter(
+        bottom: 14,
+        child: Text('用 Excel 录商品', style: AppText.title),
       ),
-      ImportAction.error => ('有问题', AppColors.danger, AppColors.dangerSoft),
-    };
-    final details = [
-      ?r.barcode,
-      ?r.spec,
-      if (r.salePrice != null) '售价 ${formatYuan(r.salePrice!)}',
-      if (item.targetStock != null)
-        item.existing == null
-            ? '库存 ${formatQty(item.targetStock!, item.carton)}'
-            : '库存 ${formatQty(item.currentStock, item.carton)} → '
-                  '${formatQty(item.targetStock!, item.carton)}',
-    ].join(' · ');
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.line)),
+      Gutter(
+        bottom: 18,
+        child: Text(
+          '先拿到模板，在电脑 Excel 或手机 WPS 里填好，再点下面选文件。\n'
+          '条形码一样的算同一个商品，会更新它；没有条形码的看名称。空着的格子不会改动原来的。',
+          style: AppText.note.copyWith(height: 1.6),
+        ),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 36,
-            child: Text(
-              '${r.rowNo}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      const Gutter(child: Hairline()),
+      LinkRow(
+        title: '拿空模板',
+        side: '新录商品用',
+        onTap: () => showExcelSheet(context, productTemplateTable()),
+      ),
+      LinkRow(
+        title: '导出现有商品',
+        side: '改价、改资料用',
+        divider: false,
+        onTap: () => exportProducts(context),
+      ),
+    ],
+  );
+
+  Widget _preview(ImportPlan plan) {
+    final add = plan.count(ImportAction.add);
+    final update = plan.count(ImportAction.update);
+    final bad = plan.count(ImportAction.error);
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 24),
+      children: [
+        Gutter(child: Text(_fileName ?? '表格', style: AppText.name)),
+        Gutter(
+          top: 4,
+          bottom: 14,
+          child: Text.rich(
+            TextSpan(
+              text: [
+                if (add > 0) '新的 $add 种',
+                if (update > 0) '已经有的 $update 种',
+              ].join('，'),
               children: [
-                Text(r.name ?? '（没有名称）', style: const TextStyle(fontSize: 15)),
-                if (details.isNotEmpty)
-                  Text(
-                    details,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.muted,
-                      fontFeatures: tabular,
-                    ),
-                  ),
-                for (final e in r.errors)
-                  Text(
-                    e,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.danger,
-                    ),
+                if (bad > 0)
+                  TextSpan(
+                    text: '${add + update > 0 ? '，' : ''}$bad 行有问题，不会导入',
+                    style: const TextStyle(color: AppColors.orange),
                   ),
               ],
             ),
+            style: AppText.note,
           ),
-          Pill(label, color: color, bg: bg),
-        ],
-      ),
+        ),
+        const Gutter(child: Hairline.ink()),
+        if (update > 0)
+          LinkRow(
+            title: '已经有的也按表格更新',
+            trailing: Switch(
+              value: _updateExisting,
+              onChanged: (v) => setState(() => _updateExisting = v),
+            ),
+            onTap: () => setState(() => _updateExisting = !_updateExisting),
+          ),
+        for (final i in plan.items) _row(i),
+      ],
+    );
+  }
+
+  Widget _row(ImportItem item) {
+    final r = item.row;
+    final bad = item.action == ImportAction.error;
+    final unit =
+        r.unit ?? item.existing?.unitName ?? unitFromSpec(r.spec) ?? '个';
+    final skip = item.action == ImportAction.update && !_updateExisting;
+    return LineItem(
+      title: r.name ?? '（没有名称）',
+      value: r.salePrice == null ? null : formatYuan(r.salePrice!),
+      note: bad
+          ? r.errors.join('；')
+          : [
+              ?r.spec,
+              if (item.targetStock != null)
+                item.existing == null || item.targetStock == item.currentStock
+                    ? '库存 ${qtyText(item.targetStock!, item.carton, unit)}'
+                    : '库存 ${qtyText(item.currentStock, item.carton, unit)} → ${qtyText(item.targetStock!, item.carton, unit)}',
+              ?r.barcode,
+            ].join('，'),
+      noteColor: bad ? AppColors.orange : null,
+      noteLines: bad ? 6 : 2,
+      side: bad
+          ? '第 ${r.rowNo} 行'
+          : skip
+          ? '跳过'
+          : item.action == ImportAction.add
+          ? '新的'
+          : '更新',
+      sideColor: bad ? AppColors.orange : null,
     );
   }
 }

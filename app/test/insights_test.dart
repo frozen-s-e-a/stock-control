@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_control/data/database.dart';
 import 'package:stock_control/data/insights.dart';
 import 'package:stock_control/data/partners.dart';
-import 'package:stock_control/pages/pick_product_sheet.dart';
+import 'package:stock_control/pages/order_lines.dart';
 import 'package:stock_control/util/format.dart';
 
 import 'reports_test.dart' show Sample;
@@ -68,19 +68,26 @@ void main() {
       final vc = await (db.select(
         db.products,
       )..where((p) => p.id.equals(s.vc))).getSingle();
-      final none = PickConfig(type: DocType.sale, stock: const {});
+      const none = PriceBook(type: DocType.sale);
       expect(none.defaultPrice(vc), 2990);
-      expect(none.priceHint(vc), isNull);
+      expect(none.priceNote(vc, 2990), isNull);
+      expect(none.priceNote(vc, 2500), '卖价 29.90');
+      expect(const PriceBook(type: DocType.purchase).defaultPrice(vc), 1850);
 
-      final cfg = PickConfig(
+      final year = DateTime.now().year;
+      final book = PriceBook(
         type: DocType.sale,
-        stock: const {},
         partnerName: '张记便利店',
-        lastPrices: {s.vc: const LastPrice(2800, '2026-12-15')},
+        lastPrices: {s.vc: LastPrice(2800, '$year-12-15')},
+        stock: {s.vc: 2},
+        earliestExpiry: {s.vc: '$year-12-31'},
       );
-      expect(cfg.defaultPrice(vc), 2800);
-      expect(cfg.priceHint(vc), '上次卖给张记便利店 ¥28.00（12-15） · 售价 ¥29.90');
-      expect(cfg.priceLabel, '单价（上次价）');
+      expect(book.defaultPrice(vc), 2800);
+      expect(book.priceNote(vc, 2800), '上次 28.00，12月15日，卖价 29.90');
+      expect(book.priceNote(vc, 2990), '上次 28.00，12月15日');
+      expect(book.shortNote(vc, 2), isNull);
+      expect(book.shortNote(vc, 3), '只有 2 个了');
+      expect(book.expiryNote(vc), '有一批 12月31日 到期，先发这批');
     });
   });
 

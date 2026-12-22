@@ -168,6 +168,90 @@ pw.Widget _footer(pw.Context ctx, String printedAt) => pw.Row(
   ],
 );
 
+/// 单据正文：店名、标题、客户、明细、合计、签字
+List<pw.Widget> _docBody(PdfShop shop, PdfDocInfo info, ReportTable lines) {
+  final label = info.partnerLabel ?? '客户';
+  pw.Widget field(String text) =>
+      pw.Text(text, style: const pw.TextStyle(fontSize: 10.5, color: _ink));
+  return [
+    _shopHeader(shop),
+    pw.SizedBox(height: 8),
+    pw.Center(
+      child: pw.Text(
+        info.title.split('').join(' '),
+        style: pw.TextStyle(
+          fontSize: 20,
+          color: _ink,
+          fontWeight: pw.FontWeight.bold,
+        ),
+      ),
+    ),
+    pw.SizedBox(height: 14),
+    pw.Row(
+      children: [
+        pw.Expanded(
+          child: field(
+            info.partnerName == null ? '' : '$label：${info.partnerName}',
+          ),
+        ),
+        pw.Expanded(child: field('日期：${info.date}')),
+        pw.Expanded(child: field('单号：${info.docNo}')),
+      ],
+    ),
+    if (info.partnerPhone != null || info.partnerAddress != null)
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 5),
+        child: pw.Row(
+          children: [
+            pw.Expanded(
+              child: field(
+                info.partnerPhone == null ? '' : '电话：${info.partnerPhone}',
+              ),
+            ),
+            pw.Expanded(
+              flex: 2,
+              child: field(
+                info.partnerAddress == null ? '' : '地址：${info.partnerAddress}',
+              ),
+            ),
+          ],
+        ),
+      ),
+    pw.SizedBox(height: 10),
+    _table(lines),
+    pw.SizedBox(height: 10),
+    pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      children: [
+        field('金额大写：${rmbUpper(info.totalAmount)}'),
+        field('小写：¥${formatYuanGrouped(info.totalAmount)}'),
+      ],
+    ),
+    pw.SizedBox(height: 6),
+    field('备注：${info.note ?? ''}'),
+    if (info.showSignatures) ...[
+      pw.SizedBox(height: 36),
+      pw.Row(
+        children: [
+          for (final s in ['制单人：', '送货人：', '收货人签字：'])
+            pw.Expanded(
+              child: pw.Container(
+                margin: const pw.EdgeInsets.only(right: 16),
+                padding: const pw.EdgeInsets.only(bottom: 4),
+                decoration: const pw.BoxDecoration(
+                  border: pw.Border(
+                    bottom: pw.BorderSide(color: _ink, width: 0.6),
+                  ),
+                ),
+                child: field(s),
+              ),
+            ),
+        ],
+      ),
+    ],
+  ];
+}
+
 /// 单据（销售单、进货单等）A4 打印
 Future<Uint8List> buildDocPdf({
   required PdfFonts fonts,
@@ -176,94 +260,37 @@ Future<Uint8List> buildDocPdf({
   required ReportTable lines,
 }) {
   final doc = pw.Document(theme: fonts.theme, title: info.title);
-  final label = info.partnerLabel ?? '客户';
-  pw.Widget field(String text) =>
-      pw.Text(text, style: const pw.TextStyle(fontSize: 10.5, color: _ink));
-
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.fromLTRB(40, 40, 40, 32),
       footer: (ctx) => _footer(ctx, info.printedAt),
-      build: (ctx) => [
-        _shopHeader(shop),
-        pw.SizedBox(height: 8),
-        pw.Center(
-          child: pw.Text(
-            info.title.split('').join(' '),
-            style: pw.TextStyle(
-              fontSize: 20,
-              color: _ink,
-              fontWeight: pw.FontWeight.bold,
-            ),
-          ),
-        ),
-        pw.SizedBox(height: 14),
-        pw.Row(
-          children: [
-            pw.Expanded(
-              child: field(
-                info.partnerName == null ? '' : '$label：${info.partnerName}',
-              ),
-            ),
-            pw.Expanded(child: field('日期：${info.date}')),
-            pw.Expanded(child: field('单号：${info.docNo}')),
-          ],
-        ),
-        if (info.partnerPhone != null || info.partnerAddress != null)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(top: 5),
-            child: pw.Row(
-              children: [
-                pw.Expanded(
-                  child: field(
-                    info.partnerPhone == null ? '' : '电话：${info.partnerPhone}',
-                  ),
-                ),
-                pw.Expanded(
-                  flex: 2,
-                  child: field(
-                    info.partnerAddress == null
-                        ? ''
-                        : '地址：${info.partnerAddress}',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        pw.SizedBox(height: 10),
-        _table(lines),
-        pw.SizedBox(height: 10),
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            field('金额大写：${rmbUpper(info.totalAmount)}'),
-            field('小写：¥${formatYuanGrouped(info.totalAmount)}'),
-          ],
-        ),
-        pw.SizedBox(height: 6),
-        field('备注：${info.note ?? ''}'),
-        if (info.showSignatures) ...[
-          pw.SizedBox(height: 36),
-          pw.Row(
-            children: [
-              for (final s in ['制单人：', '送货人：', '收货人签字：'])
-                pw.Expanded(
-                  child: pw.Container(
-                    margin: const pw.EdgeInsets.only(right: 16),
-                    padding: const pw.EdgeInsets.only(bottom: 4),
-                    decoration: const pw.BoxDecoration(
-                      border: pw.Border(
-                        bottom: pw.BorderSide(color: _ink, width: 0.6),
-                      ),
-                    ),
-                    child: field(s),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ],
+      build: (ctx) => _docBody(shop, info, lines),
+    ),
+  );
+  return doc.save();
+}
+
+/// 发图片用：和打印的一样，只是纸的高度跟着内容走，下面不留大片空白
+Future<Uint8List> buildDocSlip({
+  required PdfFonts fonts,
+  required PdfShop shop,
+  required PdfDocInfo info,
+  required ReportTable lines,
+}) {
+  final doc = pw.Document(theme: fonts.theme, title: info.title);
+  doc.addPage(
+    pw.Page(
+      pageFormat: PdfPageFormat(
+        PdfPageFormat.a4.width,
+        double.infinity,
+        marginAll: 36,
+      ),
+      build: (ctx) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        mainAxisSize: pw.MainAxisSize.min,
+        children: _docBody(shop, info, lines),
+      ),
     ),
   );
   return doc.save();

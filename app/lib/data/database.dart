@@ -30,12 +30,18 @@ class Categories extends Table with BaseColumns {
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 }
 
+const _cartonBarcodeIndexSql =
+    'CREATE UNIQUE INDEX IF NOT EXISTS ux_product_carton_barcode '
+    'ON product (carton_barcode) '
+    "WHERE carton_barcode IS NOT NULL AND carton_barcode <> '' AND deleted = 0";
+
 /// 产品。价格单位为「分」，数量单位为「个」。
 @DataClassName('Product')
 @TableIndex.sql(
   "CREATE UNIQUE INDEX IF NOT EXISTS ux_product_barcode ON product (barcode) "
   "WHERE barcode IS NOT NULL AND barcode <> '' AND deleted = 0",
 )
+@TableIndex.sql(_cartonBarcodeIndexSql)
 class Products extends Table with BaseColumns {
   @override
   String get tableName => 'product';
@@ -69,6 +75,12 @@ class Products extends Table with BaseColumns {
 
   /// 保质期（月），用生产日期推算到期日
   IntColumn get shelfLifeMonths => integer().nullable()();
+
+  /// 单位：瓶、袋、盒…；空着时从规格里猜，猜不出就是「个」
+  TextColumn get unit => text().nullable()();
+
+  /// 整箱上印的条形码（和单个的不一样时才填），扫到算一箱
+  TextColumn get cartonBarcode => text().nullable()();
 }
 
 /// 客户
@@ -226,6 +238,18 @@ class ProductWithStock {
   bool get needsRestock => stockQty <= 0 || belowWarning;
 }
 
+/// 扫码找到的商品；[carton] 为 true 表示扫的是整箱的箱码
+class ScannedProduct {
+  const ScannedProduct(this.product, {required this.carton});
+
+  final Product product;
+  final bool carton;
+}
+
+/// LIKE 用的「包含」写法，% 和 _ 按普通字符匹配（SQL 里要写 ESCAPE '\\'）
+String likeAny(String s) =>
+    '%${s.trim().replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%';
+
 /// 新单据的一行明细
 class NewDocLine {
   const NewDocLine({
@@ -275,7 +299,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'stock_control'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -308,6 +332,12 @@ class AppDatabase extends _$AppDatabase {
         // v3：保质期、到期日
         await m.addColumn(products, products.shelfLifeMonths);
         await m.addColumn(docLines, docLines.expiryDate);
+      }
+      if (from < 4) {
+        // v4：单位、箱码
+        await m.addColumn(products, products.unit);
+        await m.addColumn(products, products.cartonBarcode);
+        await customStatement(_cartonBarcodeIndexSql);
       }
     },
     beforeOpen: (details) async {
@@ -377,7 +407,7 @@ class AppDatabase extends _$AppDatabase {
             .getSingle();
     final n = row.read(count) ?? 0;
     if (n > 0) {
-      throw BusinessException('该分类下还有 $n 个产品，请先移走或删除这些产品');
+      throw BusinessException('这个分类里还有 $n 种商品，先把它们移到别的分类');
     }
     await (update(categories)..where((c) => c.id.equals(id))).write(
       CategoriesCompanion(
@@ -388,12 +418,12 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> _checkCategoryName(String name, {String? excludeId}) async {
-    if (name.isEmpty) throw const BusinessException('分类名称不能为空');
+    if (name.isEmpty) throw const BusinessException('分类名称不能空着');
     final q = select(categories)
       ..where((c) => c.deleted.equals(false) & c.name.equals(name));
     if (excludeId != null) q.where((c) => c.id.equals(excludeId).not());
     if ((await q.get()).isNotEmpty) {
-      throw BusinessException('已有名为「$name」的分类');
+      throw BusinessException('已经有「$name」这个分类了');
     }
   }
 
@@ -414,10 +444,10 @@ class AppDatabase extends _$AppDatabase {
     if (q.isNotEmpty) {
       where.add(
         "(p.name LIKE ? ESCAPE '\\' OR p.barcode LIKE ? ESCAPE '\\' "
+        "OR p.carton_barcode LIKE ? ESCAPE '\\' "
         "OR p.spec LIKE ? ESCAPE '\\')",
       );
-      final like = '%${_escapeLike(q)}%';
-      args.addAll(List.filled(3, Variable.withString(like)));
+      args.addAll(List.filled(4, Variable.withString(likeAny(q))));
     }
     return customSelect(
       'SELECT p.*, COALESCE((SELECT SUM(m.signed_qty) FROM v_stock_move m '
@@ -434,29 +464,50 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  static String _escapeLike(String s) =>
-      s.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-
   Future<Product?> findProductByBarcode(String barcode) {
     return (select(products)
           ..where((p) => p.deleted.equals(false) & p.barcode.equals(barcode)))
         .getSingleOrNull();
   }
 
-  /// 新增或修改产品。[id] 为空时新增，返回产品 id。
+  /// 扫到一个码：先当单个的条形码找，再当整箱的箱码找。
+  Future<ScannedProduct?> findByCode(String code) async {
+    final c = code.trim();
+    if (c.isEmpty) return null;
+    final single = await findProductByBarcode(c);
+    if (single != null) return ScannedProduct(single, carton: false);
+    final box =
+        await (select(products)..where(
+              (p) => p.deleted.equals(false) & p.cartonBarcode.equals(c),
+            ))
+            .getSingleOrNull();
+    return box == null ? null : ScannedProduct(box, carton: true);
+  }
+
+  /// 新增或修改产品。[id] 为空时新增，返回产品 id。没传的字段不改。
   Future<String> saveProduct(ProductsCompanion data, {String? id}) async {
     final name = data.name.present ? data.name.value.trim() : '';
-    if (name.isEmpty) throw const BusinessException('产品名称不能为空');
-    final barcode = data.barcode.present ? data.barcode.value?.trim() : null;
-    if (barcode != null && barcode.isNotEmpty) {
-      final other = await findProductByBarcode(barcode);
-      if (other != null && other.id != id) {
-        throw BusinessException('条形码 $barcode 已被产品「${other.name}」使用');
+    if (name.isEmpty) throw const BusinessException('商品名称不能空着');
+    final barcode = _cleanCode(data.barcode);
+    final cartonBarcode = _cleanCode(data.cartonBarcode);
+    for (final (code, label) in [(barcode, '条形码'), (cartonBarcode, '箱码')]) {
+      final c = code.present ? code.value : null;
+      if (c == null) continue;
+      final other = await findByCode(c);
+      if (other != null && other.product.id != id) {
+        throw BusinessException('$label $c 已经是「${other.product.name}」的了');
       }
+    }
+    if (barcode.present &&
+        cartonBarcode.present &&
+        barcode.value != null &&
+        barcode.value == cartonBarcode.value) {
+      throw const BusinessException('箱码和条形码一样的话，箱码不用填');
     }
     data = data.copyWith(
       name: Value(name),
-      barcode: Value(barcode == null || barcode.isEmpty ? null : barcode),
+      barcode: barcode,
+      cartonBarcode: cartonBarcode,
     );
     if (id == null) {
       final newRow = await into(products).insertReturning(data);
@@ -466,6 +517,13 @@ class AppDatabase extends _$AppDatabase {
       data.copyWith(updatedAt: Value(DateTime.now())),
     );
     return id;
+  }
+
+  /// 去掉首尾空格，空的存成 null；没传就保持没传（不改原来的）。
+  static Value<String?> _cleanCode(Value<String?> v) {
+    if (!v.present) return const Value.absent();
+    final s = v.value?.trim() ?? '';
+    return Value(s.isEmpty ? null : s);
   }
 
   /// 删除产品。已经开过单据的产品不能删除，只能停用。
@@ -479,7 +537,7 @@ class AppDatabase extends _$AppDatabase {
               ))
             .getSingle();
     if ((row.read(count) ?? 0) > 0) {
-      throw const BusinessException('该产品已有进货或销售记录，不能删除，可以改为「停用」');
+      throw const BusinessException('这个商品开过单，不能删，可以改成「不卖了」');
     }
     await (update(products)..where((p) => p.id.equals(id))).write(
       ProductsCompanion(
@@ -526,15 +584,8 @@ class AppDatabase extends _$AppDatabase {
     String? supplierId,
     String? note,
   }) {
-    if (lines.isEmpty) throw const BusinessException('单据至少要有一行产品');
+    if (lines.isEmpty) throw const BusinessException('先加商品，再保存');
     return transaction(() async {
-      final ids = lines.map((l) => l.productId).toSet();
-      final costs = {
-        for (final p in await (select(
-          products,
-        )..where((p) => p.id.isIn(ids))).get())
-          p.id: p.purchasePrice,
-      };
       final doc = await into(docs).insertReturning(
         DocsCompanion.insert(
           docNo: await nextDocNo(type, date),
@@ -546,27 +597,89 @@ class AppDatabase extends _$AppDatabase {
           totalAmount: Value(lines.fold(0, (s, l) => s + l.amount)),
         ),
       );
-      await batch((b) {
-        b.insertAll(docLines, [
-          for (var i = 0; i < lines.length; i++)
-            DocLinesCompanion.insert(
-              docId: doc.id,
-              lineNo: i + 1,
-              productId: lines[i].productId,
-              qty: lines[i].qty,
-              unitPrice: Value(lines[i].unitPrice),
-              amount: Value(lines[i].amount),
-              expiryDate: Value(lines[i].expiryDate),
-              costPrice: Value(
-                lines[i].costPrice ??
-                    (type == DocType.purchase
-                        ? lines[i].unitPrice
-                        : costs[lines[i].productId] ?? 0),
-              ),
-            ),
-        ]);
-      });
+      await _insertLines(doc.id, type, lines);
       return doc.id;
+    });
+  }
+
+  /// 改已经保存的单据：单号不变，明细整个换成新的，库存和报表跟着变。
+  ///
+  /// 原来就有的商品沿用当时的成本价，改单不会让以前的毛利变样；
+  /// 新加的商品用现在的进价。
+  Future<void> updateDoc(
+    String id, {
+    required String date,
+    required List<NewDocLine> lines,
+    String? customerId,
+    String? supplierId,
+    String? note,
+  }) {
+    if (lines.isEmpty) throw const BusinessException('单子里没有商品了，不要这张单可以作废');
+    return transaction(() async {
+      final doc = await (select(
+        docs,
+      )..where((d) => d.id.equals(id))).getSingleOrNull();
+      if (doc == null || doc.deleted) {
+        throw const BusinessException('这张单已经作废，不能改');
+      }
+      final old = await (select(
+        docLines,
+      )..where((l) => l.docId.equals(id) & l.deleted.equals(false))).get();
+      final oldCost = {for (final l in old) l.productId: l.costPrice};
+      final now = DateTime.now();
+      await (update(
+        docLines,
+      )..where((l) => l.docId.equals(id) & l.deleted.equals(false))).write(
+        DocLinesCompanion(deleted: const Value(true), updatedAt: Value(now)),
+      );
+      await _insertLines(id, doc.docType, lines, keepCost: oldCost);
+      await (update(docs)..where((d) => d.id.equals(id))).write(
+        DocsCompanion(
+          docDate: Value(date),
+          customerId: Value(customerId),
+          supplierId: Value(supplierId),
+          note: Value(note),
+          totalAmount: Value(lines.fold(0, (s, l) => s + l.amount)),
+          updatedAt: Value(now),
+        ),
+      );
+    });
+  }
+
+  Future<void> _insertLines(
+    String docId,
+    DocType type,
+    List<NewDocLine> lines, {
+    Map<String, int> keepCost = const {},
+  }) async {
+    final ids = lines.map((l) => l.productId).toSet();
+    final costs = {
+      for (final p in await (select(
+        products,
+      )..where((p) => p.id.isIn(ids))).get())
+        p.id: p.purchasePrice,
+    };
+    await batch((b) {
+      b.insertAll(docLines, [
+        for (var i = 0; i < lines.length; i++)
+          DocLinesCompanion.insert(
+            docId: docId,
+            lineNo: i + 1,
+            productId: lines[i].productId,
+            qty: lines[i].qty,
+            unitPrice: Value(lines[i].unitPrice),
+            amount: Value(lines[i].amount),
+            expiryDate: Value(lines[i].expiryDate),
+            costPrice: Value(
+              lines[i].costPrice ??
+                  (type == DocType.purchase
+                      ? lines[i].unitPrice
+                      : keepCost[lines[i].productId] ??
+                            costs[lines[i].productId] ??
+                            0),
+            ),
+          ),
+      ]);
     });
   }
 }

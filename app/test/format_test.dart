@@ -75,4 +75,43 @@ void main() {
     expect(addDays('2026-12-31', 1), '2027-01-01');
     expect(firstDayOfMonth('2026-12-20'), '2026-12-01');
   });
+
+  test('界面上的数量：带空格和单位', () {
+    expect(qtyText(5, 1, '瓶'), '5 瓶');
+    expect(qtyText(17, 12, '瓶'), '1 箱 5 瓶');
+    expect(qtyText(24, 12), '2 箱');
+    expect(qtyText(-13, 12), '-1 箱 1 个');
+    expect(qtyText(0, 12), '0 个');
+  });
+
+  test('从规格里猜单位', () {
+    expect(unitFromSpec('60粒/瓶'), '瓶');
+    expect(unitFromSpec('2kg/袋 '), '袋');
+    expect(unitFromSpec('24瓶/箱'), isNull);
+    expect(unitFromSpec('120g'), isNull);
+    expect(unitFromSpec(null), isNull);
+    expect(specText('60粒/瓶'), '60粒一瓶');
+    expect(specText('2kg/袋'), '2kg 一袋');
+    expect(specText('500ml*12'), '500ml*12');
+  });
+
+  test('日期的说法', () {
+    const today = '2026-12-21';
+    expect(dayText('2026-12-01', today: today), '12月1日');
+    expect(dayText('2027-01-30', today: today), '2027年1月30日');
+    expect(monthText('2026-12', today: today), '12月');
+    expect(monthText('2025-09', today: today), '2025年9月');
+    expect(weekdayOf('2026-12-20'), '周日');
+    expect(daysBetween('2026-12-21', '2027-01-30'), 40);
+    expect(daysBetween('2026-12-21', '2026-12-18'), -3);
+    expect(lastDayOfMonth('2028-02-10'), '2028-02-29');
+    expect(addDays('2026-03-01', -1), '2026-02-28');
+  });
+
+  test('整元', () {
+    expect(formatWholeYuan(3682040), '36,820');
+    expect(formatWholeYuan(3682050), '36,821');
+    expect(formatWholeYuan(0), '0');
+    expect(formatWholeYuan(-150000), '-1,500');
+  });
 }

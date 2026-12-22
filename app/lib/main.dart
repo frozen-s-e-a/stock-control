@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/database.dart';
 import 'data/db_scope.dart';
 import 'pages/home_shell.dart';
+import 'ui/sheets.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -31,11 +33,10 @@ class _StockControlAppState extends State<StockControlApp> {
       _db = widget.openDb();
       _generation++;
     });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _messenger.currentState?.showSnackBar(
-        const SnackBar(content: Text('已从备份恢复数据')),
-      ),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final m = _messenger.currentState;
+      if (m != null) toastOn(m, '数据恢复好了');
+    });
   }
 
   @override
@@ -52,6 +53,14 @@ class _StockControlAppState extends State<StockControlApp> {
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // 手机字体调大时跟着放大，最多 1.3 倍，再大一行就放不下了
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: lightBars,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: child!,
+          ),
+        ),
         home: const HomeShell(),
       ),
     );

@@ -593,6 +593,26 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _unitMeta = const VerificationMeta('unit');
+  @override
+  late final GeneratedColumn<String> unit = GeneratedColumn<String>(
+    'unit',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cartonBarcodeMeta = const VerificationMeta(
+    'cartonBarcode',
+  );
+  @override
+  late final GeneratedColumn<String> cartonBarcode = GeneratedColumn<String>(
+    'carton_barcode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -611,6 +631,8 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     active,
     note,
     shelfLifeMonths,
+    unit,
+    cartonBarcode,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -728,6 +750,21 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         ),
       );
     }
+    if (data.containsKey('unit')) {
+      context.handle(
+        _unitMeta,
+        unit.isAcceptableOrUnknown(data['unit']!, _unitMeta),
+      );
+    }
+    if (data.containsKey('carton_barcode')) {
+      context.handle(
+        _cartonBarcodeMeta,
+        cartonBarcode.isAcceptableOrUnknown(
+          data['carton_barcode']!,
+          _cartonBarcodeMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -801,6 +838,14 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         DriftSqlType.int,
         data['${effectivePrefix}shelf_life_months'],
       ),
+      unit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit'],
+      ),
+      cartonBarcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}carton_barcode'],
+      ),
     );
   }
 
@@ -839,6 +884,12 @@ class Product extends DataClass implements Insertable<Product> {
 
   /// 保质期（月），用生产日期推算到期日
   final int? shelfLifeMonths;
+
+  /// 单位：瓶、袋、盒…；空着时从规格里猜，猜不出就是「个」
+  final String? unit;
+
+  /// 整箱上印的条形码（和单个的不一样时才填），扫到算一箱
+  final String? cartonBarcode;
   const Product({
     required this.id,
     required this.createdAt,
@@ -856,6 +907,8 @@ class Product extends DataClass implements Insertable<Product> {
     required this.active,
     this.note,
     this.shelfLifeMonths,
+    this.unit,
+    this.cartonBarcode,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -890,6 +943,12 @@ class Product extends DataClass implements Insertable<Product> {
     if (!nullToAbsent || shelfLifeMonths != null) {
       map['shelf_life_months'] = Variable<int>(shelfLifeMonths);
     }
+    if (!nullToAbsent || unit != null) {
+      map['unit'] = Variable<String>(unit);
+    }
+    if (!nullToAbsent || cartonBarcode != null) {
+      map['carton_barcode'] = Variable<String>(cartonBarcode);
+    }
     return map;
   }
 
@@ -921,6 +980,10 @@ class Product extends DataClass implements Insertable<Product> {
       shelfLifeMonths: shelfLifeMonths == null && nullToAbsent
           ? const Value.absent()
           : Value(shelfLifeMonths),
+      unit: unit == null && nullToAbsent ? const Value.absent() : Value(unit),
+      cartonBarcode: cartonBarcode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cartonBarcode),
     );
   }
 
@@ -946,6 +1009,8 @@ class Product extends DataClass implements Insertable<Product> {
       active: serializer.fromJson<bool>(json['active']),
       note: serializer.fromJson<String?>(json['note']),
       shelfLifeMonths: serializer.fromJson<int?>(json['shelfLifeMonths']),
+      unit: serializer.fromJson<String?>(json['unit']),
+      cartonBarcode: serializer.fromJson<String?>(json['cartonBarcode']),
     );
   }
   @override
@@ -968,6 +1033,8 @@ class Product extends DataClass implements Insertable<Product> {
       'active': serializer.toJson<bool>(active),
       'note': serializer.toJson<String?>(note),
       'shelfLifeMonths': serializer.toJson<int?>(shelfLifeMonths),
+      'unit': serializer.toJson<String?>(unit),
+      'cartonBarcode': serializer.toJson<String?>(cartonBarcode),
     };
   }
 
@@ -988,6 +1055,8 @@ class Product extends DataClass implements Insertable<Product> {
     bool? active,
     Value<String?> note = const Value.absent(),
     Value<int?> shelfLifeMonths = const Value.absent(),
+    Value<String?> unit = const Value.absent(),
+    Value<String?> cartonBarcode = const Value.absent(),
   }) => Product(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -1007,6 +1076,10 @@ class Product extends DataClass implements Insertable<Product> {
     shelfLifeMonths: shelfLifeMonths.present
         ? shelfLifeMonths.value
         : this.shelfLifeMonths,
+    unit: unit.present ? unit.value : this.unit,
+    cartonBarcode: cartonBarcode.present
+        ? cartonBarcode.value
+        : this.cartonBarcode,
   );
   Product copyWithCompanion(ProductsCompanion data) {
     return Product(
@@ -1034,6 +1107,10 @@ class Product extends DataClass implements Insertable<Product> {
       shelfLifeMonths: data.shelfLifeMonths.present
           ? data.shelfLifeMonths.value
           : this.shelfLifeMonths,
+      unit: data.unit.present ? data.unit.value : this.unit,
+      cartonBarcode: data.cartonBarcode.present
+          ? data.cartonBarcode.value
+          : this.cartonBarcode,
     );
   }
 
@@ -1055,7 +1132,9 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('stockWarning: $stockWarning, ')
           ..write('active: $active, ')
           ..write('note: $note, ')
-          ..write('shelfLifeMonths: $shelfLifeMonths')
+          ..write('shelfLifeMonths: $shelfLifeMonths, ')
+          ..write('unit: $unit, ')
+          ..write('cartonBarcode: $cartonBarcode')
           ..write(')'))
         .toString();
   }
@@ -1078,6 +1157,8 @@ class Product extends DataClass implements Insertable<Product> {
     active,
     note,
     shelfLifeMonths,
+    unit,
+    cartonBarcode,
   );
   @override
   bool operator ==(Object other) =>
@@ -1098,7 +1179,9 @@ class Product extends DataClass implements Insertable<Product> {
           other.stockWarning == this.stockWarning &&
           other.active == this.active &&
           other.note == this.note &&
-          other.shelfLifeMonths == this.shelfLifeMonths);
+          other.shelfLifeMonths == this.shelfLifeMonths &&
+          other.unit == this.unit &&
+          other.cartonBarcode == this.cartonBarcode);
 }
 
 class ProductsCompanion extends UpdateCompanion<Product> {
@@ -1118,6 +1201,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<bool> active;
   final Value<String?> note;
   final Value<int?> shelfLifeMonths;
+  final Value<String?> unit;
+  final Value<String?> cartonBarcode;
   final Value<int> rowid;
   const ProductsCompanion({
     this.id = const Value.absent(),
@@ -1136,6 +1221,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.active = const Value.absent(),
     this.note = const Value.absent(),
     this.shelfLifeMonths = const Value.absent(),
+    this.unit = const Value.absent(),
+    this.cartonBarcode = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProductsCompanion.insert({
@@ -1155,6 +1242,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.active = const Value.absent(),
     this.note = const Value.absent(),
     this.shelfLifeMonths = const Value.absent(),
+    this.unit = const Value.absent(),
+    this.cartonBarcode = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Product> custom({
@@ -1174,6 +1263,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<bool>? active,
     Expression<String>? note,
     Expression<int>? shelfLifeMonths,
+    Expression<String>? unit,
+    Expression<String>? cartonBarcode,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1193,6 +1284,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (active != null) 'active': active,
       if (note != null) 'note': note,
       if (shelfLifeMonths != null) 'shelf_life_months': shelfLifeMonths,
+      if (unit != null) 'unit': unit,
+      if (cartonBarcode != null) 'carton_barcode': cartonBarcode,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1214,6 +1307,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Value<bool>? active,
     Value<String?>? note,
     Value<int?>? shelfLifeMonths,
+    Value<String?>? unit,
+    Value<String?>? cartonBarcode,
     Value<int>? rowid,
   }) {
     return ProductsCompanion(
@@ -1233,6 +1328,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       active: active ?? this.active,
       note: note ?? this.note,
       shelfLifeMonths: shelfLifeMonths ?? this.shelfLifeMonths,
+      unit: unit ?? this.unit,
+      cartonBarcode: cartonBarcode ?? this.cartonBarcode,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1288,6 +1385,12 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     if (shelfLifeMonths.present) {
       map['shelf_life_months'] = Variable<int>(shelfLifeMonths.value);
     }
+    if (unit.present) {
+      map['unit'] = Variable<String>(unit.value);
+    }
+    if (cartonBarcode.present) {
+      map['carton_barcode'] = Variable<String>(cartonBarcode.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1313,6 +1416,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('active: $active, ')
           ..write('note: $note, ')
           ..write('shelfLifeMonths: $shelfLifeMonths, ')
+          ..write('unit: $unit, ')
+          ..write('cartonBarcode: $cartonBarcode, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3909,6 +4014,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'ux_product_barcode',
     'CREATE UNIQUE INDEX IF NOT EXISTS ux_product_barcode ON product (barcode) WHERE barcode IS NOT NULL AND barcode <> \'\' AND deleted = 0',
   );
+  late final Index uxProductCartonBarcode = Index(
+    'ux_product_carton_barcode',
+    'CREATE UNIQUE INDEX IF NOT EXISTS ux_product_carton_barcode ON product (carton_barcode) WHERE carton_barcode IS NOT NULL AND carton_barcode <> \'\' AND deleted = 0',
+  );
   late final Index ixDocDate = Index(
     'ix_doc_date',
     'CREATE INDEX ix_doc_date ON doc (doc_date)',
@@ -3938,6 +4047,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     docLines,
     settings,
     uxProductBarcode,
+    uxProductCartonBarcode,
     ixDocDate,
     ixDocCustomer,
     ixLineDoc,
@@ -4285,6 +4395,8 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<bool> active,
   Value<String?> note,
   Value<int?> shelfLifeMonths,
+  Value<String?> unit,
+  Value<String?> cartonBarcode,
   Value<int> rowid,
 });
 typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
@@ -4304,6 +4416,8 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<bool> active,
   Value<String?> note,
   Value<int?> shelfLifeMonths,
+  Value<String?> unit,
+  Value<String?> cartonBarcode,
   Value<int> rowid,
 });
 
@@ -4429,6 +4543,16 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<int> get shelfLifeMonths => $composableBuilder(
     column: $table.shelfLifeMonths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unit => $composableBuilder(
+    column: $table.unit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cartonBarcode => $composableBuilder(
+    column: $table.cartonBarcode,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4565,6 +4689,16 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get unit => $composableBuilder(
+    column: $table.unit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cartonBarcode => $composableBuilder(
+    column: $table.cartonBarcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4646,6 +4780,14 @@ class $$ProductsTableAnnotationComposer
 
   GeneratedColumn<int> get shelfLifeMonths => $composableBuilder(
     column: $table.shelfLifeMonths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get unit =>
+      $composableBuilder(column: $table.unit, builder: (column) => column);
+
+  GeneratedColumn<String> get cartonBarcode => $composableBuilder(
+    column: $table.cartonBarcode,
     builder: (column) => column,
   );
 
@@ -4742,6 +4884,8 @@ class $$ProductsTableTableManager
                 Value<bool> active = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<int?> shelfLifeMonths = const Value.absent(),
+                Value<String?> unit = const Value.absent(),
+                Value<String?> cartonBarcode = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductsCompanion(
                 id: id,
@@ -4760,6 +4904,8 @@ class $$ProductsTableTableManager
                 active: active,
                 note: note,
                 shelfLifeMonths: shelfLifeMonths,
+                unit: unit,
+                cartonBarcode: cartonBarcode,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4780,6 +4926,8 @@ class $$ProductsTableTableManager
                 Value<bool> active = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<int?> shelfLifeMonths = const Value.absent(),
+                Value<String?> unit = const Value.absent(),
+                Value<String?> cartonBarcode = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductsCompanion.insert(
                 id: id,
@@ -4798,6 +4946,8 @@ class $$ProductsTableTableManager
                 active: active,
                 note: note,
                 shelfLifeMonths: shelfLifeMonths,
+                unit: unit,
+                cartonBarcode: cartonBarcode,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

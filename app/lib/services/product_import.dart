@@ -11,8 +11,10 @@ const productColumns = [
   '分类',
   '条形码',
   '规格',
+  '单位',
   '克重(g)',
   '箱规',
+  '箱码',
   '进价',
   '售价',
   '库存预警',
@@ -26,8 +28,10 @@ enum _Field {
   category,
   barcode,
   spec,
+  unit,
   weight,
   carton,
+  cartonCode,
   buy,
   sell,
   warn,
@@ -42,6 +46,8 @@ const _aliases = <_Field, List<String>>{
   _Field.category: ['分类', '类别', '商品分类', '产品分类'],
   _Field.barcode: ['条形码', '条码', '商品条码', '商品条形码', 'barcode'],
   _Field.spec: ['规格', '规格型号', '型号'],
+  _Field.unit: ['单位', '计量单位', '基本单位'],
+  _Field.cartonCode: ['箱码', '箱条码', '整箱条码', '外箱条码', '外箱条形码'],
   _Field.weight: ['克重', '克重(g)', '克重(克)', '重量', '重量(g)', '净含量'],
   _Field.carton: ['箱规', '每箱数量', '装箱数', '箱装数', '每箱个数', '箱规(个/箱)'],
   _Field.buy: ['进价', '进货价', '成本价', '采购价'],
@@ -107,8 +113,10 @@ class ImportRow {
   String? category;
   String? barcode;
   String? spec;
+  String? unit;
   double? weightG;
   int? cartonQty;
+  String? cartonBarcode;
   int? purchasePrice;
   int? salePrice;
   int? stockWarning;
@@ -151,18 +159,18 @@ int? _yuan(String? s, ImportRow row, String label) {
   return (d * 100).round();
 }
 
-/// 「50」「2箱」「2箱6个」→ 个数
+/// 「50」「2箱」「2箱6个」「3瓶」→ 个数
 int? parseQtyText(String s, int carton) {
   final t = s.replaceAll(RegExp(r'\s'), '');
   final plain = num.tryParse(t);
   if (plain != null) {
     return plain == plain.roundToDouble() ? plain.toInt() : null;
   }
-  final m = RegExp(r'^(\d+)箱(?:(\d+)个?)?$').firstMatch(t);
+  final m = RegExp(r'^(\d+)箱(?:零?(\d+)[^\d箱]?)?$').firstMatch(t);
   if (m != null) {
     return int.parse(m[1]!) * carton + int.parse(m[2] ?? '0');
   }
-  final p = RegExp(r'^(\d+)个$').firstMatch(t);
+  final p = RegExp(r'^(\d+)[^\d箱.]$').firstMatch(t);
   return p == null ? null : int.parse(p[1]!);
 }
 
@@ -204,12 +212,18 @@ ParsedSheet parseProductRows(List<List<Object?>> rows) {
       ..category = get(_Field.category)
       ..barcode = get(_Field.barcode)
       ..spec = get(_Field.spec)
+      ..unit = get(_Field.unit)
+      ..cartonBarcode = get(_Field.cartonCode)
       ..note = get(_Field.note)
       ..stockText = get(_Field.stock);
     if (row.name == null) row.errors.add('没有产品名称');
-    if (row.barcode != null &&
-        RegExp(r'^\d(\.\d+)?[eE]\+?\d+$').hasMatch(row.barcode!)) {
-      row.errors.add('条形码「${row.barcode}」被 Excel 显示成了科学计数法，请把这一列设为文本后重新填写');
+    for (final (code, label) in [
+      (row.barcode, '条形码'),
+      (row.cartonBarcode, '箱码'),
+    ]) {
+      if (code != null && RegExp(r'^\d(\.\d+)?[eE]\+?\d+$').hasMatch(code)) {
+        row.errors.add('$label「$code」被 Excel 显示成了科学计数法，把这一列设为文本后重新填');
+      }
     }
     final w = get(_Field.weight);
     if (w != null) {
@@ -373,8 +387,10 @@ extension ProductImport on AppDatabase {
           categoryId: v(category),
           barcode: v(r.barcode),
           spec: v(r.spec),
+          unit: v(r.unit),
           weightG: v(r.weightG),
           cartonQty: v(r.cartonQty),
+          cartonBarcode: v(r.cartonBarcode),
           purchasePrice: v(r.purchasePrice),
           salePrice: v(r.salePrice),
           stockWarning: v(r.stockWarning),
@@ -417,8 +433,8 @@ ReportTable productTemplateTable() => ReportTable(
   fileName: '商品资料导入模板',
   subtitle: const [
     '从表头下一行开始填，一行一个商品；只有名称必填，其他可空',
-    '条形码一列请设为「文本」格式，否则长数字会变成科学计数法',
-    '价格单位是元；库存可以填个数，也可以填「2箱6个」；保质期单位是月',
+    '条形码和箱码两列请设为「文本」格式，否则长数字会变成科学计数法',
+    '箱码是整箱上印的条码，没有就空着；价格单位是元；库存可以填个数，也可以填「2箱6个」；保质期单位是月',
   ],
   columns: [
     for (final c in productColumns)
@@ -433,8 +449,10 @@ ReportTable productTemplateTable() => ReportTable(
       '保健营养品',
       '6901234567890',
       '60粒/瓶',
+      '瓶',
       '120',
       '24',
+      '',
       1850,
       2990,
       '10',
@@ -447,8 +465,10 @@ ReportTable productTemplateTable() => ReportTable(
       '日用品',
       '6909876543210',
       '120g',
+      '支',
       '',
       '48',
+      '16909876543217',
       650,
       990,
       '',
@@ -483,10 +503,12 @@ ReportTable productsExportTable(
         categoryNames[i.product.categoryId] ?? '',
         i.product.barcode ?? '',
         i.product.spec ?? '',
+        i.product.unit ?? '',
         i.product.weightG == null
             ? ''
             : formatWeight(i.product.weightG!).replaceAll('g', ''),
         '${i.product.cartonQty}',
+        i.product.cartonBarcode ?? '',
         i.product.purchasePrice,
         i.product.salePrice,
         i.product.stockWarning?.toString() ?? '',

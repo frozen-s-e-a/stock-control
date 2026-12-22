@@ -1,14 +1,15 @@
 import '../data/database.dart';
 import '../data/docs.dart';
 import '../data/insights.dart';
+import '../data/product_text.dart';
 import '../data/reports.dart';
 import '../util/format.dart';
 import 'pdf_export.dart';
 import 'report_table.dart';
 
-/// 数量的完整写法：箱规大于 1 且够一箱时写「2箱（48）」，否则「3个」
-String qtyWithPieces(int qty, int carton) {
-  final f = formatQty(qty, carton);
+/// 数量的完整写法：够一箱时写「2箱（48）」，否则「3个」
+String qtyWithPieces(int qty, int carton, [String unit = '个']) {
+  final f = formatQty(qty, carton, unit);
   return f.contains('箱') ? '$f（$qty）' : f;
 }
 
@@ -60,7 +61,7 @@ ReportTable docTable(DocDetail d) {
             if (expiry) l.expiryDate ?? '',
             adjust
                 ? (l.qty > 0 ? '+${l.qty}' : '${l.qty}')
-                : qtyWithPieces(l.qty, p.cartonQty),
+                : qtyWithPieces(l.qty, p.cartonQty, p.unitName),
             l.unitPrice,
             l.amount,
           ];
@@ -122,7 +123,7 @@ ReportTable stockTable(
           r.product.name,
           r.product.barcode ?? '—',
           r.product.spec ?? '',
-          formatQty(r.qty, r.product.cartonQty),
+          r.product.qtyTight(r.qty),
           r.qty,
           r.product.purchasePrice,
           r.value,
@@ -160,7 +161,7 @@ ReportTable salesTable(
         [
           r.product.name,
           r.product.spec ?? '',
-          formatQty(r.qty, r.product.cartonQty),
+          r.product.qtyTight(r.qty),
           r.qty,
           r.amount,
           if (withProfit) r.profit,
@@ -170,18 +171,20 @@ ReportTable salesTable(
   );
 }
 
-/// 进货记录
+/// 进货记录；[supplierName] 不为空时是单独一家的
 ReportTable purchaseTable(
   List<PurchaseRow> rows, {
   required String from,
   required String to,
+  String? supplierName,
 }) {
   final qty = rows.fold(0, (s, r) => s + r.qty);
   final amount = rows.fold(0, (s, r) => s + r.amount);
   return ReportTable(
     title: '进货记录',
-    fileName: '进货记录_${from}_$to',
-    subtitle: ['$from 至 $to'],
+    fileName:
+        '进货记录_${supplierName == null ? '' : '${supplierName}_'}${from}_$to',
+    subtitle: [if (supplierName != null) '供应商：$supplierName', '$from 至 $to'],
     columns: const [
       ReportColumn('日期', flex: 2),
       ReportColumn('单号', flex: 3),
@@ -236,7 +239,7 @@ ReportTable expiryTable(
         b.product.spec ?? '',
         b.expiryDate,
         b.daysLeft(today) < 0 ? '已过期' : b.daysLeft(today),
-        formatQty(b.qty, b.product.cartonQty),
+        b.product.qtyTight(b.qty),
         b.inDate,
       ],
   ],
@@ -327,11 +330,164 @@ ReportTable slowTable(
       [
         r.product.name,
         r.product.spec ?? '',
-        formatQty(r.qty, r.product.cartonQty),
+        r.product.qtyTight(r.qty),
         r.lastSale ?? '从未卖出',
         r.idleDays(today),
         r.value,
       ],
   ],
   footer: ['合计', '', '', '', '', rows.fold<int>(0, (s, r) => s + r.value)],
+);
+
+/// 每天卖了多少、赚了多少、进了多少
+ReportTable dailyTable(
+  List<PeriodTotals> days, {
+  required String from,
+  required String to,
+}) => ReportTable(
+  title: '每天的销售',
+  fileName: '每天的销售_${from}_$to',
+  subtitle: ['$from 至 $to', '已扣除退货；没有单据的日子不列'],
+  columns: const [
+    ReportColumn('日期', flex: 3),
+    ReportColumn('销售单数', kind: CellKind.integer, flex: 2),
+    ReportColumn('销售额', kind: CellKind.money, flex: 2),
+    ReportColumn('毛利', kind: CellKind.money, flex: 2),
+    ReportColumn('进货额', kind: CellKind.money, flex: 2),
+  ],
+  rows: [
+    for (final d in days)
+      [
+        '${d.period} ${weekdayOf(d.period)}',
+        d.docCount,
+        d.sales,
+        d.profit,
+        d.purchases,
+      ],
+  ],
+  footer: [
+    '合计',
+    days.fold<int>(0, (s, d) => s + d.docCount),
+    days.fold<int>(0, (s, d) => s + d.sales),
+    days.fold<int>(0, (s, d) => s + d.profit),
+    days.fold<int>(0, (s, d) => s + d.purchases),
+  ],
+);
+
+/// 每个客户各拿了什么货，所有客户排在一张表里
+ReportTable customerProductsTable(
+  List<CustomerProductRow> rows, {
+  required String from,
+  required String to,
+}) => ReportTable(
+  title: '每个客户拿的货',
+  fileName: '每个客户拿的货_${from}_$to',
+  subtitle: ['$from 至 $to', '已扣除退货'],
+  columns: const [
+    ReportColumn('客户', flex: 3),
+    ReportColumn('产品名称', flex: 4),
+    ReportColumn('规格', flex: 2),
+    ReportColumn('数量', flex: 2),
+    ReportColumn('数量(个)', kind: CellKind.integer, flex: 2),
+    ReportColumn('金额', kind: CellKind.money, flex: 2),
+  ],
+  rows: [
+    for (final r in rows)
+      [
+        r.customerName ?? '散客',
+        r.product.name,
+        r.product.spec ?? '',
+        r.product.qtyTight(r.qty),
+        r.qty,
+        r.amount,
+      ],
+  ],
+  footer: [
+    '合计',
+    '',
+    '',
+    '',
+    rows.fold<int>(0, (s, r) => s + r.qty),
+    rows.fold<int>(0, (s, r) => s + r.amount),
+  ],
+);
+
+/// 一家客户（或供应商）这段时间的单据，旧的在前
+ReportTable partnerDocsTable(
+  List<DocSummary> docs, {
+  required String name,
+  required bool isCustomer,
+  required String from,
+  required String to,
+}) {
+  final who = isCustomer ? '客户' : '供应商';
+  final ordered = docs.reversed.toList();
+  int sign(DocSummary d) =>
+      d.doc.docType == DocType.saleReturn ||
+          d.doc.docType == DocType.purchaseReturn
+      ? -1
+      : 1;
+  return ReportTable(
+    title: '$who单据汇总',
+    fileName: '$who单据_${name}_${from}_$to',
+    subtitle: ['$who：$name', '$from 至 $to'],
+    columns: const [
+      ReportColumn('日期', flex: 2),
+      ReportColumn('单号', flex: 3),
+      ReportColumn('类型', flex: 2),
+      ReportColumn('品种', kind: CellKind.integer, flex: 1),
+      ReportColumn('数量(个)', kind: CellKind.integer, flex: 2),
+      ReportColumn('金额', kind: CellKind.money, flex: 2),
+    ],
+    rows: [
+      for (final d in ordered)
+        [
+          d.doc.docDate,
+          d.doc.docNo,
+          d.doc.docType.label,
+          d.lineCount,
+          sign(d) * d.totalQty,
+          sign(d) * d.doc.totalAmount,
+        ],
+    ],
+    footer: [
+      '合计',
+      '',
+      '',
+      '',
+      ordered.fold<int>(0, (s, d) => s + sign(d) * d.totalQty),
+      ordered.fold<int>(0, (s, d) => s + sign(d) * d.doc.totalAmount),
+    ],
+  );
+}
+
+/// 一个商品的进出记录，旧的在前
+ReportTable movesTable(Product p, List<StockMove> moves) => ReportTable(
+  title: '商品进出记录',
+  fileName: '进出记录_${p.name}_${todayYmd()}',
+  subtitle: [
+    '商品：${p.name}${p.spec == null ? '' : '　${p.spec}'}',
+    '截至 ${todayYmd()}',
+  ],
+  columns: const [
+    ReportColumn('日期', flex: 2),
+    ReportColumn('单号', flex: 3),
+    ReportColumn('类型', flex: 2),
+    ReportColumn('客户 / 供应商', flex: 3),
+    ReportColumn('进出(个)', kind: CellKind.integer, flex: 2),
+    ReportColumn('单价', kind: CellKind.money, flex: 2),
+    ReportColumn('剩余(个)', kind: CellKind.integer, flex: 2),
+  ],
+  rows: [
+    for (final m in moves.reversed)
+      [
+        m.date,
+        m.docNo,
+        m.type.label,
+        m.partnerName ?? '',
+        m.change,
+        m.unitPrice,
+        m.balance,
+      ],
+  ],
 );

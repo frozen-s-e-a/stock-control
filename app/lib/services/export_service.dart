@@ -42,11 +42,23 @@ Future<File> writeTemp(String fileName, List<int> bytes) async {
   return f;
 }
 
-/// 通过系统分享发送文件（微信、QQ、邮件等）
-Future<void> shareFile(File file, {String? text}) async {
-  await SharePlus.instance.share(
+/// 通过系统分享发送文件（微信、QQ、邮件等）。用户没选发给谁就关掉时返回 false。
+Future<bool> shareFile(File file, {String? text}) async {
+  final r = await SharePlus.instance.share(
     ShareParams(files: [XFile(file.path)], text: text),
   );
+  return r.status != ShareResultStatus.dismissed;
+}
+
+/// 把 PDF 的每一页转成图片，一起分享出去
+Future<void> shareAsImages(Uint8List pdf, String name) async {
+  final files = <XFile>[];
+  await for (final page in Printing.raster(pdf, dpi: 200)) {
+    final n = files.isEmpty ? '' : '_${files.length + 1}';
+    final f = await writeTemp('$name$n.png', await page.toPng());
+    files.add(XFile(f.path, mimeType: 'image/png'));
+  }
+  await SharePlus.instance.share(ShareParams(files: files));
 }
 
 /// 让用户选择保存位置，返回是否保存成功

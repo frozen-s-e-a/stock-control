@@ -32,15 +32,40 @@ String yuanForInput(int fen) {
       : s;
 }
 
-/// 按箱规显示数量：30 个、箱规 12 → "2箱6个"
-String formatQty(int qty, int cartonQty) {
+/// 按箱规显示数量，导出和打印用：30 个、箱规 12 → "2箱6个"
+String formatQty(int qty, int cartonQty, [String unit = '个']) {
   final sign = qty < 0 ? '-' : '';
   final abs = qty.abs();
-  if (cartonQty <= 1 || abs < cartonQty) return '$sign$abs个';
+  if (cartonQty <= 1 || abs < cartonQty) return '$sign$abs$unit';
   final boxes = abs ~/ cartonQty;
   final rest = abs % cartonQty;
-  return rest == 0 ? '$sign$boxes箱' : '$sign$boxes箱$rest个';
+  return rest == 0 ? '$sign$boxes箱' : '$sign$boxes箱$rest$unit';
 }
+
+/// 界面上的数量，带空格和自己的单位：54 个、箱规 24 → "2 箱 6 瓶"
+String qtyText(int qty, int cartonQty, [String unit = '个']) {
+  final sign = qty < 0 ? '-' : '';
+  final abs = qty.abs();
+  if (cartonQty <= 1 || abs < cartonQty) return '$sign$abs $unit';
+  final boxes = abs ~/ cartonQty;
+  final rest = abs % cartonQty;
+  return rest == 0 ? '$sign$boxes 箱' : '$sign$boxes 箱 $rest $unit';
+}
+
+const _knownUnits = '个瓶袋盒包支罐桶条卷提片块双套杯听只把本张台枚粒';
+
+/// 从规格里猜单位："60粒/瓶" → 瓶，"2kg/袋" → 袋；猜不出返回 null
+String? unitFromSpec(String? spec) {
+  final m = RegExp(r'[/／每一](\S)$').firstMatch(spec?.trim() ?? '');
+  final u = m?[1];
+  return u != null && _knownUnits.contains(u) ? u : null;
+}
+
+/// 规格读起来顺一点："60粒/瓶" → "60粒一瓶"，"2kg/袋" → "2kg 一袋"
+String specText(String spec) => spec.trim().replaceFirstMapped(
+  RegExp(r'(.?)[/／]([一-龥])$'),
+  (m) => '${m[1]}${RegExp('[0-9A-Za-z]').hasMatch(m[1]!) ? ' ' : ''}一${m[2]}',
+);
 
 /// 克重显示：500.0 → "500g"，2.5 → "2.5g"
 String formatWeight(double g) {
@@ -75,8 +100,32 @@ String formatFullDate(String date) {
   return '${d.year}年${formatMonthDay(date)}';
 }
 
-/// "2026-12-20" → "12-20"
-String shortDate(String date) => date.substring(5);
+/// "2026-12-20" → "周日"
+String weekdayOf(String date) => '周${_weekdays[parseYmd(date).weekday - 1]}';
+
+/// 界面上的日期："12月20日"；不是今年的带上年份："2025年12月20日"
+String dayText(String date, {String? today}) {
+  final d = parseYmd(date);
+  final thisYear = parseYmd(today ?? todayYmd()).year;
+  return '${d.year == thisYear ? '' : '${d.year}年'}${d.month}月${d.day}日';
+}
+
+/// "2026-12" → "12月"；不是今年的："2025年12月"
+String monthText(String month, {String? today}) {
+  final y = int.parse(month.substring(0, 4));
+  final m = int.parse(month.substring(5, 7));
+  return y == parseYmd(today ?? todayYmd()).year ? '$m月' : '$y年$m月';
+}
+
+/// 从 [from] 到 [to] 过了几天（同一天为 0，[to] 更早为负数）
+int daysBetween(String from, String to) {
+  DateTime utc(String s) {
+    final d = parseYmd(s);
+    return DateTime.utc(d.year, d.month, d.day);
+  }
+
+  return utc(to).difference(utc(from)).inDays;
+}
 
 /// "2026-12-20" → "2026-12"
 String monthOf(String date) => date.substring(0, 7);
@@ -84,9 +133,17 @@ String monthOf(String date) => date.substring(0, 7);
 /// 本月第一天
 String firstDayOfMonth(String date) => '${monthOf(date)}-01';
 
+/// 这个月最后一天
+String lastDayOfMonth(String date) {
+  final d = parseYmd(date);
+  return ymd(DateTime(d.year, d.month + 1, 0));
+}
+
 /// 加减天数
-String addDays(String date, int days) =>
-    ymd(parseYmd(date).add(Duration(days: days)));
+String addDays(String date, int days) {
+  final d = parseYmd(date);
+  return ymd(DateTime(d.year, d.month, d.day + days));
+}
 
 // ───────────────────────── 金额大写 ─────────────────────────
 
@@ -162,6 +219,12 @@ String formatYuanGrouped(int fen) {
     buf.write(intPart[i]);
   }
   return '${neg ? '-' : ''}$buf${body.substring(dot)}';
+}
+
+/// 整元，四舍五入，带千分位：3682040 → "36,820"
+String formatWholeYuan(int fen) {
+  final s = formatYuanGrouped((fen / 100).round() * 100);
+  return s.substring(0, s.length - 3);
 }
 
 /// 日期加几个月，月底自动收到当月最后一天：2026-01-31 加 1 个月 → 2026-02-28

@@ -23,8 +23,22 @@ class CustomerWithStats {
   final String? lastDate;
 }
 
-String _like(String q) =>
-    '%${q.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%';
+/// 供应商 + 本月进货
+class SupplierWithStats {
+  const SupplierWithStats({
+    required this.supplier,
+    required this.monthAmount,
+    required this.monthDocs,
+    this.lastDate,
+  });
+
+  final Supplier supplier;
+
+  /// 本月进货金额（扣除进货退货，分）
+  final int monthAmount;
+  final int monthDocs;
+  final String? lastDate;
+}
 
 extension PartnerQueries on AppDatabase {
   /// 客户列表，按本月金额从高到低。[month] 形如 2026-12。
@@ -54,8 +68,8 @@ extension PartnerQueries on AppDatabase {
         Variable.withString(month),
         Variable.withString(month),
         if (q.isNotEmpty) ...[
-          Variable.withString(_like(q)),
-          Variable.withString(_like(q)),
+          Variable.withString(likeAny(q)),
+          Variable.withString(likeAny(q)),
         ],
       ],
       readsFrom: {customers, docs},
@@ -84,7 +98,7 @@ extension PartnerQueries on AppDatabase {
     String? note,
   }) async {
     name = name.trim();
-    if (name.isEmpty) throw const BusinessException('客户名称不能为空');
+    if (name.isEmpty) throw const BusinessException('客户名不能空着');
     final dup =
         await (select(customers)..where(
               (c) =>
@@ -93,7 +107,7 @@ extension PartnerQueries on AppDatabase {
                   (id == null ? const Constant(true) : c.id.equals(id).not()),
             ))
             .get();
-    if (dup.isNotEmpty) throw BusinessException('已有名为「$name」的客户');
+    if (dup.isNotEmpty) throw BusinessException('已经有「$name」这个客户了');
     String? clean(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
     final data = CustomersCompanion(
       name: Value(name),
@@ -123,6 +137,54 @@ extension PartnerQueries on AppDatabase {
             ..orderBy([(s) => OrderingTerm.asc(s.name)]))
           .watch();
 
+  /// 供应商列表，按本月进货金额从高到低。[month] 形如 2026-12。
+  Stream<List<SupplierWithStats>> watchSuppliersWithStats({
+    String query = '',
+    required String month,
+  }) {
+    final q = query.trim();
+    return customSelect(
+      '''
+      SELECT s.*,
+        COALESCE((SELECT SUM(CASE d.doc_type WHEN 'purchase' THEN d.total_amount
+                                             ELSE -d.total_amount END)
+                  FROM doc d WHERE d.supplier_id = s.id AND d.deleted = 0
+                   AND d.doc_type IN ('purchase', 'purchase_return')
+                   AND substr(d.doc_date, 1, 7) = ?), 0) AS month_amount,
+        (SELECT COUNT(*) FROM doc d WHERE d.supplier_id = s.id AND d.deleted = 0
+           AND d.doc_type = 'purchase' AND substr(d.doc_date, 1, 7) = ?) AS month_docs,
+        (SELECT MAX(d.doc_date) FROM doc d
+          WHERE d.supplier_id = s.id AND d.deleted = 0) AS last_date
+      FROM supplier s
+      WHERE s.deleted = 0
+      ${q.isEmpty ? '' : r"AND (s.name LIKE ? ESCAPE '\' OR s.phone LIKE ? ESCAPE '\')"}
+      ORDER BY month_amount DESC, s.name COLLATE NOCASE
+      ''',
+      variables: [
+        Variable.withString(month),
+        Variable.withString(month),
+        if (q.isNotEmpty) ...[
+          Variable.withString(likeAny(q)),
+          Variable.withString(likeAny(q)),
+        ],
+      ],
+      readsFrom: {suppliers, docs},
+    ).watch().map(
+      (rows) => [
+        for (final r in rows)
+          SupplierWithStats(
+            supplier: suppliers.map(r.data),
+            monthAmount: r.read<int>('month_amount'),
+            monthDocs: r.read<int>('month_docs'),
+            lastDate: r.readNullable<String>('last_date'),
+          ),
+      ],
+    );
+  }
+
+  Future<Supplier?> getSupplier(String id) =>
+      (select(suppliers)..where((s) => s.id.equals(id))).getSingleOrNull();
+
   Future<String> saveSupplier({
     String? id,
     required String name,
@@ -130,7 +192,7 @@ extension PartnerQueries on AppDatabase {
     String? note,
   }) async {
     name = name.trim();
-    if (name.isEmpty) throw const BusinessException('供应商名称不能为空');
+    if (name.isEmpty) throw const BusinessException('供应商名不能空着');
     final dup =
         await (select(suppliers)..where(
               (s) =>
@@ -139,7 +201,7 @@ extension PartnerQueries on AppDatabase {
                   (id == null ? const Constant(true) : s.id.equals(id).not()),
             ))
             .get();
-    if (dup.isNotEmpty) throw BusinessException('已有名为「$name」的供应商');
+    if (dup.isNotEmpty) throw BusinessException('已经有「$name」这个供应商了');
     String? clean(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
     final data = SuppliersCompanion(
       name: Value(name),

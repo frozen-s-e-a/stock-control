@@ -88,6 +88,13 @@ class Sample {
   }
 }
 
+/// 去掉第 4 版加的单位、箱码，用来模拟旧数据库
+void dropV4(sql.Database raw) {
+  raw.execute('DROP INDEX ux_product_carton_barcode');
+  raw.execute('ALTER TABLE product DROP COLUMN carton_barcode');
+  raw.execute('ALTER TABLE product DROP COLUMN unit');
+}
+
 void main() {
   late AppDatabase db;
   late Sample s;
@@ -239,18 +246,6 @@ void main() {
     expect(rows.single.amount, 62400);
   });
 
-  test('首页：今日数据与库存预警', () async {
-    final d = await db.watchDashboard('2026-12-20').first;
-    expect(d.sales.amount, 217380);
-    expect(d.purchaseAmount, 62400);
-    expect(d.warnings.map((w) => w.product.name).toSet(), {
-      '维生素C咀嚼片',
-      '深海鱼油软胶囊',
-      '洗衣粉',
-      '不锈钢保温杯',
-    });
-  });
-
   test('客户列表：本月金额、单数、最近日期', () async {
     final list = await db.watchCustomers(month: '2026-12').first;
     expect(list.first.customer.name, '张记便利店');
@@ -308,6 +303,7 @@ void main() {
     // 还原成第 1 版结构
     raw.execute('DROP VIEW v_stock_move');
     raw.execute('DROP TABLE setting');
+    dropV4(raw);
     raw.execute('ALTER TABLE doc_line DROP COLUMN expiry_date');
     raw.execute('ALTER TABLE product DROP COLUMN shelf_life_months');
     raw.execute('ALTER TABLE doc_line DROP COLUMN cost_price');
@@ -345,6 +341,7 @@ void main() {
       lines: [NewDocLine(productId: pid, qty: 5, unitPrice: 4500)],
     );
     await old.close();
+    dropV4(raw);
     raw.execute('ALTER TABLE doc_line DROP COLUMN expiry_date');
     raw.execute('ALTER TABLE product DROP COLUMN shelf_life_months');
     raw.execute('PRAGMA user_version = 2');

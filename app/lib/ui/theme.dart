@@ -1,100 +1,198 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/database.dart';
-
-/// 设计稿里的颜色
+/// 黑白灰之外只有两个颜色：
+/// 蓝 = 主要的动作、能点的字、今天；橙 = 要留意的。
 abstract final class AppColors {
-  static const primary = Color(0xFF1E6B8C);
-  static const primaryInk = Color(0xFF0E4A63);
-  static const primarySoft = Color(0xFFD9ECF4);
+  static const blue = Color(0xFF1E6B8C);
+  static const orange = Color(0xFFB8480B);
 
-  /// 销售（出库）
-  static const sale = Color(0xFFB8480B);
-  static const saleSoft = Color(0xFFFCEBDD);
+  static const ink = Color(0xFF1A1A1A);
+  static const grey = Color(0xFF6B6B6B);
 
-  static const danger = Color(0xFFB42318);
-  static const dangerSoft = Color(0xFFFDECEA);
-  static const ok = Color(0xFF1F6B45);
-  static const okSoft = Color(0xFFE3F2EA);
+  /// 输入框里的提示字
+  static const hint = Color(0xFF767676);
 
-  static const bg = Color(0xFFF3F5F7);
-  static const card = Color(0xFFFFFFFF);
-  static const line = Color(0xFFEEF1F3);
-  static const border = Color(0xFFC9D2D9);
-  static const text = Color(0xFF17212B);
-  static const muted = Color(0xFF56616C);
+  /// 行与行之间的细线
+  static const line = Color(0xFFE8E8E5);
+
+  /// 「一条线加一个点」里没走到的那一段
+  static const track = Color(0xFFDDDDD9);
+
+  /// 次要按钮的底色、按下时的底色
+  static const soft = Color(0xFFF4F4F2);
+  static const paper = Color(0xFFFFFFFF);
 }
 
-/// 单据类型对应的主色：出库用橙色，入库用蓝色
-Color docColor(DocType t) => switch (t) {
-  DocType.sale || DocType.purchaseReturn => AppColors.sale,
-  _ => AppColors.primary,
-};
+/// 数字每个一样宽，上下行的小数点对得齐
+const tabular = [FontFeature.tabularFigures()];
 
-Color docSoftColor(DocType t) => switch (t) {
-  DocType.sale || DocType.purchaseReturn => AppColors.saleSoft,
-  _ => AppColors.primarySoft,
-};
+/// 字号只有这几档：大数字、26 页名、20 名称、17 正文、15 说明、13 小字
+abstract final class AppText {
+  static const _even = TextLeadingDistribution.even;
 
-/// 单据类型的单字标记
-String docShort(DocType t) => switch (t) {
-  DocType.sale => '销',
-  DocType.purchase => '进',
-  DocType.saleReturn => '退',
-  DocType.purchaseReturn => '退',
-  DocType.adjust => '盘',
-};
+  static const body = TextStyle(
+    fontSize: 17,
+    height: 1.4,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w400,
+    color: AppColors.ink,
+  );
+  static const strong = TextStyle(
+    fontSize: 17,
+    height: 1.4,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w500,
+    color: AppColors.ink,
+  );
+  static const note = TextStyle(
+    fontSize: 15,
+    height: 1.4,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w400,
+    color: AppColors.grey,
+  );
+  static const small = TextStyle(
+    fontSize: 13,
+    height: 1.4,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w400,
+    color: AppColors.grey,
+  );
+  static const title = TextStyle(
+    fontSize: 26,
+    height: 1.3,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w500,
+    color: AppColors.ink,
+  );
+  static const name = TextStyle(
+    fontSize: 20,
+    height: 1.35,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w500,
+    color: AppColors.ink,
+  );
+  static const amount = TextStyle(
+    fontSize: 18,
+    height: 1.4,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w500,
+    color: AppColors.ink,
+    fontFeatures: tabular,
+  );
+
+  /// 大数字：细、紧
+  static TextStyle big(double size) => TextStyle(
+    fontSize: size,
+    height: 1,
+    leadingDistribution: _even,
+    fontWeight: FontWeight.w300,
+    letterSpacing: -0.03 * size,
+    color: AppColors.ink,
+  );
+}
+
+const lightBars = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark,
+  statusBarBrightness: Brightness.light,
+  systemNavigationBarColor: AppColors.paper,
+  systemNavigationBarIconBrightness: Brightness.dark,
+  systemNavigationBarDividerColor: Colors.transparent,
+);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
-    primary: AppColors.primary,
-    error: AppColors.danger,
-    surface: AppColors.bg,
+  const pale = Color(0xFFE4EEF2);
+  const scheme = ColorScheme.light(
+    primary: AppColors.blue,
+    primaryContainer: pale,
+    onPrimaryContainer: AppColors.blue,
+    secondary: AppColors.blue,
+    onSecondary: Colors.white,
+    secondaryContainer: pale,
+    onSecondaryContainer: AppColors.ink,
+    tertiary: AppColors.blue,
+    error: AppColors.orange,
+    onSurface: AppColors.ink,
+    onSurfaceVariant: AppColors.grey,
+    outline: AppColors.track,
+    outlineVariant: AppColors.line,
+    surfaceTint: Colors.transparent,
+  );
+  const sheetShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   );
   return ThemeData(
     colorScheme: scheme,
-    scaffoldBackgroundColor: AppColors.bg,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.bg,
-      surfaceTintColor: Colors.transparent,
-      foregroundColor: AppColors.text,
-      titleTextStyle: TextStyle(
-        fontSize: 19,
-        fontWeight: FontWeight.w700,
-        color: AppColors.text,
-      ),
+    fontFamily: 'Figtree',
+    fontFamilyFallback: const ['sans-serif'],
+    scaffoldBackgroundColor: AppColors.paper,
+    canvasColor: AppColors.paper,
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: AppColors.soft,
+    hoverColor: AppColors.soft,
+    focusColor: AppColors.soft,
+    dividerTheme: const DividerThemeData(
+      color: AppColors.line,
+      space: 1,
+      thickness: 1,
     ),
-    cardTheme: const CardThemeData(
-      color: AppColors.card,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(14)),
-      ),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: AppColors.blue,
+      selectionColor: Color(0x331E6B8C),
+      selectionHandleColor: AppColors.blue,
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.line, space: 1),
     inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
+      border: InputBorder.none,
       isDense: true,
+      contentPadding: EdgeInsets.zero,
+      hintStyle: TextStyle(color: AppColors.hint),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppColors.card,
-      indicatorColor: AppColors.primarySoft,
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: AppColors.paper,
+      modalBackgroundColor: AppColors.paper,
       surfaceTintColor: Colors.transparent,
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: s.contains(WidgetState.selected)
-              ? AppColors.primaryInk
-              : AppColors.muted,
-        ),
+      shape: sheetShape,
+      clipBehavior: Clip.antiAlias,
+      showDragHandle: false,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.ink,
+      contentTextStyle: AppText.note.copyWith(color: Colors.white),
+      actionTextColor: const Color(0xFFA9D3E6),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: AppColors.paper,
+      surfaceTintColor: Colors.transparent,
+      rangePickerBackgroundColor: AppColors.paper,
+      rangePickerSurfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      headerHelpStyle: AppText.note,
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.blue,
+        textStyle: AppText.strong,
       ),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: AppColors.primary,
-      foregroundColor: Colors.white,
+    switchTheme: SwitchThemeData(
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) =>
+            s.contains(WidgetState.selected) ? AppColors.blue : AppColors.track,
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: AppColors.ink,
+      linearTrackColor: AppColors.line,
+      linearMinHeight: 1.5,
     ),
   );
 }
