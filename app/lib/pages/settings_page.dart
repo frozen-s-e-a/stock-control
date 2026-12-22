@@ -84,7 +84,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const LinkRow(title: '版本', side: appVersion, divider: false),
             const Gutter(
               child: Text(
-                '数据只在这台手机里，不联网。打印用 A4 纸，点打印后在手机的打印界面里选打印机，也可以存成 PDF。',
+                '数据只在这台手机里，不会传到网上。打印用 A4 纸，点打印后在手机的打印界面里选打印机，也可以存成 PDF。',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.6,
